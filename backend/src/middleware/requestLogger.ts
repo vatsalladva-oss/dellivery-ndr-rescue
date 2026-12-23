@@ -1,0 +1,20 @@
+import type { NextFunction, Request, Response } from 'express';
+import type { Logger } from '../utils/logger';
+
+export function createRequestLogger(logger: Logger) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const start = process.hrtime.bigint();
+
+    res.on('finish', () => {
+      const durationMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+      logger.info('http_request', {
+        method: req.method,
+        path: `${req.baseUrl}${req.path}`,
+        statusCode: res.statusCode,
+        durationMs: Number(durationMs.toFixed(2)),
+      });
+    });
+
+    next();
+  };
+}

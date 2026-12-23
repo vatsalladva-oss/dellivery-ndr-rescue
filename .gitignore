@@ -1,4 +1,4 @@
-﻿.env
+.env
 .env.local
 .env.*.local
 node_modules/
@@ -6,3 +6,11 @@ venv/
 __pycache__/
 dist/
 build/
+coverage/
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

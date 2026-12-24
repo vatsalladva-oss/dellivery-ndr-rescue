@@ -115,16 +115,16 @@ describe('SQLite database setup and schema invariants', () => {
 
     try {
       const firstRun = runMigrations(db);
-      expect(firstRun.applied.length).toBe(1);
+      expect(firstRun.applied.map(m => m.version)).toEqual(expect.arrayContaining([1, 2]));
       expect(firstRun.skippedCount).toBe(0);
 
       insertSampleNdr(db, { ndr_id: 'NDR_KEEP_1', awb: 'AWB_KEEP_1' });
 
       const secondRun = runMigrations(db);
       expect(secondRun.applied.length).toBe(0);
-      expect(secondRun.skippedCount).toBe(1);
+      expect(secondRun.skippedCount).toBe(firstRun.applied.length);
 
-      expect(getAppliedMigrations(db)).toHaveLength(1);
+      expect(getAppliedMigrations(db)).toEqual(firstRun.applied);
       const countRow = db.prepare('SELECT COUNT(*) AS count FROM ndr_shipments').get() as {
         count: number;
       };
@@ -304,7 +304,7 @@ describe('SQLite database setup and schema invariants', () => {
     try {
       const migrationResult = runMigrations(db2);
       expect(migrationResult.applied).toHaveLength(0);
-      expect(migrationResult.skippedCount).toBe(1);
+      expect(migrationResult.skippedCount).toBe(getAppliedMigrations(db2).length);
 
       const ndrRow = db2
         .prepare('SELECT ndr_id, awb, tms_status FROM ndr_shipments WHERE ndr_id = ?')

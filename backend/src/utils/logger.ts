@@ -8,9 +8,26 @@ const LEVEL_PRIORITY: Record<LogLevel, number> = {
 };
 
 const REDACT_KEY_PATTERN =
-  /api[_-]?key|secret|token|password|authorization|cookie|phone|mobile|address|line1|landmark|email/i;
+  /api[_-]?key|secret|token|password|authorization|cookie|headers?|body|raw[_-]?body|query|prompt|phone|mobile|address|line1|line2|street|landmark|pincode|customer[_-]?name|email|customer[_-]?text|message[_-]?text/i;
 
-function sanitizeValue(value: unknown, key?: string, depth = 0): unknown {
+const BEARER_VALUE_PATTERN = /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi;
+const SECRET_ASSIGNMENT_PATTERN =
+  /\b(api[_-]?key|tms[_-]?api[_-]?key|llm[_-]?api[_-]?key|secret|token|password|authorization)\s*([:=])\s*([^\s,"';}&]+)/gi;
+const INDIAN_PHONE_PATTERN = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/g;
+
+export function sanitizeString(input: string): string {
+  return input
+    .replace(BEARER_VALUE_PATTERN, 'Bearer [REDACTED]')
+    .replace(SECRET_ASSIGNMENT_PATTERN, '$1$2[REDACTED]')
+    .replace(INDIAN_PHONE_PATTERN, '[REDACTED_PHONE]');
+}
+
+function sanitizeValue(
+  value: unknown,
+  key: string | undefined,
+  depth: number,
+  seen: WeakSet<object>,
+): unknown {
   if (key && REDACT_KEY_PATTERN.test(key)) {
     return '[REDACTED]';
   }
@@ -20,23 +37,35 @@ function sanitizeValue(value: unknown, key?: string, depth = 0): unknown {
   if (value === null || value === undefined) {
     return value;
   }
+  if (typeof value === 'string') {
+    return sanitizeString(value);
+  }
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (typeof value !== 'object') {
+    return value;
+  }
+  if (seen.has(value)) {
+    return '[CIRCULAR]';
+  }
+  seen.add(value);
+
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: value.message,
+      message: sanitizeString(value.message),
     };
   }
   if (Array.isArray(value)) {
-    return value.map((item) => sanitizeValue(item, undefined, depth + 1));
+    return value.map((item) => sanitizeValue(item, undefined, depth + 1, seen));
   }
-  if (typeof value === 'object') {
-    const output: Record<string, unknown> = {};
-    for (const [entryKey, entryValue] of Object.entries(value as Record<string, unknown>)) {
-      output[entryKey] = sanitizeValue(entryValue, entryKey, depth + 1);
-    }
-    return output;
+
+  const output: Record<string, unknown> = {};
+  for (const [entryKey, entryValue] of Object.entries(value as Record<string, unknown>)) {
+    output[entryKey] = sanitizeValue(entryValue, entryKey, depth + 1, seen);
   }
-  return value;
+  return output;
 }
 
 export interface Logger {
@@ -56,10 +85,10 @@ export function createLogger(minLevel: LogLevel = 'info'): Logger {
     const payload: Record<string, unknown> = {
       timestamp: new Date().toISOString(),
       level,
-      message,
+      message: sanitizeString(message),
     };
     if (meta) {
-      payload.meta = sanitizeValue(meta);
+      payload.meta = sanitizeValue(meta, undefined, 0, new WeakSet<object>());
     }
     const serialized = JSON.stringify(payload);
     if (level === 'error') {

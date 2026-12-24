@@ -3,14 +3,26 @@ import type Database from 'better-sqlite3';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler';
 import { createRequestLogger } from './middleware/requestLogger';
 import { createHealthRouter } from './routes/health.routes';
+import { createIngestionRouter } from './routes/ingestion.routes';
+import type { NdrIngestionService } from './tms/ingestion.service';
+import type { TmsRateLimiter } from './tms/rateLimiter';
 import type { Logger } from './utils/logger';
 
 export interface AppDependencies {
   db: Database.Database;
   logger: Logger;
+  ingestionService?: NdrIngestionService;
+  rateLimiter?: TmsRateLimiter;
+  ingestionAdminKey?: string;
 }
 
-export function createApp({ db, logger }: AppDependencies): Express {
+export function createApp({
+  db,
+  logger,
+  ingestionService,
+  rateLimiter,
+  ingestionAdminKey,
+}: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -18,6 +30,17 @@ export function createApp({ db, logger }: AppDependencies): Express {
   app.use(createRequestLogger(logger));
 
   app.use('/health', createHealthRouter(db));
+
+  if (ingestionService && rateLimiter) {
+    app.use(
+      '/api/ingestion',
+      createIngestionRouter({
+        ingestionService,
+        rateLimiter,
+        adminKey: ingestionAdminKey,
+      }),
+    );
+  }
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

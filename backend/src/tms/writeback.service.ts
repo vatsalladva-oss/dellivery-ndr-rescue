@@ -331,7 +331,9 @@ export class WriteBackService {
       };
     } catch (err) {
       const tmsErr = err instanceof TmsError ? err : null;
-      const errorMessage = err instanceof Error ? err.message : 'Unknown write-back failure';
+      const errorMessage = input.tenantId.startsWith('eval:')
+        ? (tmsErr?.kind ?? 'write_failed')
+        : err instanceof Error ? err.message : 'Unknown write-back failure';
 
       // Never treat a timeout, dropped connection, or 5xx on a write as proof it failed.
       if (tmsErr?.outcomeUncertain) {

@@ -33,6 +33,11 @@ export function createErrorHandler(logger: Logger) {
       return;
     }
 
+    if (err && typeof err === 'object' && 'status' in err && err.status === 413) {
+      res.status(413).json({ error: { code: 'BODY_TOO_LARGE', message: 'Request too large' } });
+      return;
+    }
+
     if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
       res.status(400).json({
         error: {

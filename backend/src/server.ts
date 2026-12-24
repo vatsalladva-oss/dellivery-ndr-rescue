@@ -1,4 +1,6 @@
 import { createRescueAgent } from './agent';
+import { ConversationService } from './conversationService';
+import { createConfiguredLlmProvider } from './agent/llmProvider';
 import { createApp } from './app';
 import { loadConfig } from './config/env';
 import { closeDatabase, openDatabase } from './db';
@@ -58,7 +60,19 @@ function main(): void {
     });
   }
 
+  const conversations = new ConversationService(db,{
+    baseUrl: config.TMS_BASE_URL,
+    encryptionKey: config.EVAL_ENCRYPTION_KEY,
+    timeoutMs: config.TMS_TIMEOUT_MS,
+    maxRetries: config.TMS_MAX_RETRIES,
+    retryBaseMs: config.TMS_RETRY_BASE_MS,
+    provider: createConfiguredLlmProvider(config),
+    rateLimiter, logger,
+  });
+  conversations.recoverInterrupted();
+
   const app = createApp({
+    conversations,
     db,
     logger,
     ingestionService,

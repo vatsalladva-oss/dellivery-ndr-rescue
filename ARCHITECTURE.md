@@ -43,17 +43,17 @@ All databases open with `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout
 
 ## Verified TMS Integration Constraints
 
-See [docs/tms-api-spec.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/docs/tms-api-spec.md) for exact schemas verified against the live sandbox:
+See [docs/tms-api-spec.md](docs/tms-api-spec.md) for exact schemas verified against the live sandbox:
 
-- Auth uses `Authorization: Bearer <key>` (key stored only in gitignored `backend/.env`).
+- Auth uses `Authorization: Bearer <key>` (the development key comes from server configuration, evaluator keys use encrypted persistence).
 - `GET /v1/ndr` returns `{ data, page, per_page, total, next_page }`; paginated items may omit `status` (while `?awb=` includes it).
 - `GET /v1/pincodes/{pincode}` returns **HTTP `200`** even for invalid/unserviceable pincodes — code must validate `valid === true && serviceable === true`.
 - Rate limit is `30 req/min/key` (`429` + `Retry-After`) with no `X-RateLimit-*` headers on `200` responses.
 - Every write must send `Idempotency-Key` and retry `5xx` safely without duplicating courier runs.
 
-## Required Evaluator API Contracts (Deferred to Agent Phase)
+## Evaluator and customer chat APIs
 
-These endpoints are **not yet implemented** in Phase 4 and must be preserved with exact schemas in the agent/evaluator phase:
+See [the evaluator API guide](docs/evaluator-api.md) for testing and errors. Both routers use ConversationService, the existing NDR ingestion mapping, RescueAgent, ConversationStore and WriteBackService. The evaluator supplies its key in the start body. The simulator uses bearer authentication on both routes. Each NDR is bound to its original API channel.
 
 ### `POST /api/eval/conversations`
 
@@ -84,4 +84,6 @@ These endpoints are **not yet implemented** in Phase 4 and must be preserved wit
 - **Polling as primary ingestion:** Webhooks can drop events, so paginated polling (`50/page`) guarantees completeness while optional webhooks reduce latency.
 - **Synchronous `eval` turn completion:** Evaluator messages execute guardrails, state transition, and TMS write-back inline before responding so assertions observe persisted TMS state immediately.
 - **Strict secret & PII hygiene:** Request logger records only method/path/status/duration; structured logger redacts keys matching secrets/PII; `.env*`, `backend/data/`, and SQLite WAL/SHM files are gitignored.
-- **Deferred in Phase 4:** TMS HTTP client, write/idempotency live tests, AI agent orchestrator, evaluator endpoints, and React frontend.
+- **State and credentials:** Migration 002 adds workflow state. Migration 003 adds authenticated ciphertext in evaluator_credentials and a chat_sessions binding. The evaluator never uses development credentials. Tenant identity is scoped to one supplied key. Evaluator and simulator turns run on demand without reminder polling.
+- **Concurrency:** A single backend process rejects overlapping turns with 409, except that STOP can interrupt a pending turn. SQLite transactions protect session creation and transitions. Outbound calls run outside database transactions. The service awaits verified outcomes and escalates uncertain actions. At startup interrupted writes go to human review.
+- **Deferred:** React frontend and live evaluation.

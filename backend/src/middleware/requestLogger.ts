@@ -14,7 +14,7 @@ export function createRequestLogger(logger: Logger) {
 
       logger.info('http_request', {
         method: req.method,
-        path: routePath,
+        path: /^\/api\/(eval|chat)(\/|$)/.test(req.originalUrl) ? '/api/conversation' : routePath,
         statusCode: res.statusCode,
         durationMs: Number(durationMs.toFixed(2)),
       });

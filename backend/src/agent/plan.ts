@@ -73,7 +73,7 @@ export function plan(s: Session, decision: FastPathResult, local: boolean, now: 
       }
       const label = t.pick(lang,{ en:'Update address', hi:'पता बदलें', hinglish:'Pata badlein', ta:'முகவரியை மாற்றவும்' });
       return propose('address_update',{ line1,landmark,pincode,city:s.city },
-        [label,line1,landmark,s.city,pincode].join(', '));
+        s.channel === 'eval' ? label : [label,line1,landmark,s.city,pincode].join(', '));
     }
     case 'cod_to_prepaid':
       if (s.payment_mode !== 'COD') return collect(t.buildClarificationReply(lang));

@@ -231,6 +231,7 @@ export class TmsClient {
 
         const response = await this.fetchImpl(url, {
           method: req.method,
+          redirect: 'error',
           headers,
           body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
           signal: controller.signal,
@@ -284,6 +285,11 @@ export class TmsClient {
           continue;
         }
 
+        // Do not persist a credential echoed by an upstream response.
+        if (this.apiKey.length >= 8 && JSON.stringify(jsonBody)?.includes(this.apiKey)) {
+          throw new TmsError({ kind:'schema_invalid', message:'Unsafe upstream response',
+            retryable:false, outcomeUncertain:req.isWrite });
+        }
         const parsed = req.schema.safeParse(jsonBody);
         if (!parsed.success) {
           throw new TmsError({

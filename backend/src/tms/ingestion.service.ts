@@ -196,7 +196,7 @@ export class NdrIngestionService {
     }
   }
 
-  private persistPage(events: NdrEvent[]): {
+  public persistPage(events: NdrEvent[], source: 'poll' | 'eval' = 'poll'): {
     insertedCount: number;
     updatedCount: number;
     timelineEventsCreated: number;
@@ -274,7 +274,7 @@ export class NdrIngestionService {
             // Paginated GET /v1/ndr omits status -> preserve null rather than guessing.
             event.status ?? null,
             'open',
-            'poll',
+            source,
             now,
             now,
           );

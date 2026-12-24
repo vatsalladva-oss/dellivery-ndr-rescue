@@ -13,6 +13,7 @@ export const envSchema = z.object({
     .string()
     .url()
     .default('https://d2fx6o52qv8n2b.cloudfront.net'),
+  EVAL_ENCRYPTION_KEY: z.string().optional(),
   TMS_API_KEY: z.string().optional(),
   TMS_TENANT_ID: z.string().optional(),
   TMS_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(30).default(25),

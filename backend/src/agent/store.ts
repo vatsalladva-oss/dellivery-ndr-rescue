@@ -23,6 +23,7 @@ interface Shipment {
 }
 
 export interface Session extends Shipment {
+  channel: 'whatsapp' | 'eval';
   conversation_id: string;
   workflow_state: WorkflowState;
   data: ConversationStateData;
@@ -30,7 +31,8 @@ export interface Session extends Shipment {
 
 export class ConversationStore {
   constructor(readonly db: Database.Database, readonly tenant: string,
-    readonly clock: () => Date = () => new Date(), readonly delayMs = 30 * 60_000) {}
+    readonly clock: () => Date = () => new Date(), readonly delayMs = 30 * 60_000,
+    readonly channel: 'whatsapp' | 'eval' = 'whatsapp') {}
 
   atomic<T>(fn: () => T): T {
     return this.db.transaction(fn).immediate();
@@ -40,7 +42,7 @@ export class ConversationStore {
   recoverInterrupted(): number {
     return this.atomic(() => {
       const rows = this.db.prepare(`SELECT id FROM conversations WHERE tenant_id=?
-        AND channel='whatsapp' AND workflow_state='executing_action'`).all(this.tenant) as {id:string}[];
+        AND channel=? AND workflow_state='executing_action'`).all(this.tenant,this.channel) as {id:string}[];
       for (const row of rows) {
         const s = this.load(row.id);
         s.data.pendingConfirmation = null;
@@ -65,8 +67,8 @@ export class ConversationStore {
       VALUES (?,?,?,?,?,'STOP',?)`).run(this.tenant,key,s.awb,s.id,s.conversation_id,now);
     const others = this.db.prepare(`SELECT c.id,n.customer_phone FROM conversations c
       JOIN ndr_shipments n ON c.ndr_shipment_id=n.id AND n.tenant_id=c.tenant_id
-      WHERE c.tenant_id=? AND c.channel='whatsapp' AND c.id<>? AND c.state_json IS NOT NULL
-      AND c.status NOT IN ('closed','resolved','opted_out')`).all(this.tenant,s.conversation_id) as
+      WHERE c.tenant_id=? AND c.channel=? AND c.id<>? AND c.state_json IS NOT NULL
+      AND c.status NOT IN ('closed','resolved','opted_out')`).all(this.tenant,this.channel,s.conversation_id) as
       { id:string; customer_phone:string }[];
     for (const row of others) {
       if (phoneKey(row.customer_phone) === key) this.suppress(this.load(row.id));
@@ -86,7 +88,7 @@ export class ConversationStore {
         .get(this.tenant, shipmentId) as Shipment | undefined;
       if (!shipment) throw new Error('Unknown shipment');
       const prior = this.db.prepare(`SELECT id FROM conversations WHERE tenant_id=? AND ndr_shipment_id=?
-        AND channel='whatsapp' ORDER BY rowid DESC LIMIT 1`).get(this.tenant, shipmentId) as { id: string } | undefined;
+        AND channel=? ORDER BY rowid DESC LIMIT 1`).get(this.tenant, shipmentId,this.channel) as { id: string } | undefined;
       if (prior) return this.response(this.load(prior.id));
       if (shipment.local_status !== 'open') throw new Error('Shipment is not open');
       const id = randomUUID();
@@ -96,8 +98,9 @@ export class ConversationStore {
         language, turnCount: 0, reminderCount: 0, draft: {}, pendingConfirmation: null,
       };
       this.db.prepare(`INSERT INTO conversations
-        (id,tenant_id,ndr_shipment_id,awb,started_at,created_at,updated_at,state_json)
-        VALUES (?,?,?,?,?,?,?,?)`).run(id,this.tenant,shipmentId,shipment.awb,now,now,now,JSON.stringify(data));
+        (id,tenant_id,ndr_shipment_id,awb,started_at,created_at,updated_at,state_json,channel,is_eval)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id,this.tenant,shipmentId,shipment.awb,now,now,now,
+          JSON.stringify(data),this.channel,Number(this.channel === 'eval'));
       const session = this.load(id);
       if (this.optedOut(session.customer_phone)) return this.suppress(session);
       return this.save(session, 'awaiting_customer', buildGreeting(language, {
@@ -107,10 +110,10 @@ export class ConversationStore {
   }
 
   load(id: string): Session {
-    const row = this.db.prepare(`SELECT n.*, c.id AS conversation_id, c.workflow_state,c.state_json
+    const row = this.db.prepare(`SELECT n.*, c.channel, c.id AS conversation_id, c.workflow_state,c.state_json
       FROM conversations c JOIN ndr_shipments n ON n.id=c.ndr_shipment_id AND n.tenant_id=c.tenant_id
-      WHERE c.tenant_id=? AND c.id=? AND c.channel='whatsapp'`).get(this.tenant,id) as
-      (Shipment & { conversation_id: string; workflow_state: WorkflowState; state_json: string }) | undefined;
+      WHERE c.tenant_id=? AND c.id=? AND c.channel=?`).get(this.tenant,id,this.channel) as
+      (Shipment & { channel: Session['channel']; conversation_id: string; workflow_state: WorkflowState; state_json: string }) | undefined;
     if (!row?.state_json) throw new Error('Unknown agent conversation');
     return { ...row, data: JSON.parse(row.state_json) };
   }
@@ -127,6 +130,7 @@ export class ConversationStore {
   }
 
   private schedule(s: Session, waiting: boolean): void {
+    if (this.channel === 'eval') return;
     const now = this.clock();
     if (!waiting) {
       this.db.prepare(`UPDATE reminders SET status='cancelled',updated_at=?

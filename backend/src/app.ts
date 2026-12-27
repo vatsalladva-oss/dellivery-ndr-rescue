@@ -1,7 +1,7 @@
 import { operations,type OpsOptions } from './routes/ops';
 import express, { type Express } from 'express';
 import type Database from 'better-sqlite3';
-import { createErrorHandler, notFoundHandler } from './middleware/errorHandler';
+import { HttpError, createErrorHandler, notFoundHandler } from './middleware/errorHandler';
 import { createRequestLogger } from './middleware/requestLogger';
 import { conversationRouter } from './routes/conversation.routes';
 import type { ConversationService } from './conversationService';
@@ -16,6 +16,7 @@ export interface AppDependencies {
   logger: Logger;
   evalRpm?:number;
   ops?: OpsOptions;
+  evaluatorClosed?: boolean;
   conversations?: ConversationService;
   ingestionService?: NdrIngestionService;
   rateLimiter?: TmsRateLimiter;
@@ -27,6 +28,7 @@ export function createApp({
   logger,
   ingestionService,
   ops,
+  evaluatorClosed,
   conversations,
   rateLimiter,
   ingestionAdminKey,
@@ -52,7 +54,10 @@ export function createApp({
   app.use('/health', createHealthRouter(db));
 
   if (ops) app.use('/api',operations({...ops,polling:ingestionService}));
-  if (conversations) {
+  if (evaluatorClosed) {
+    const closed = async () => { throw new HttpError(503,'EVALUATOR_CLOSED','Evaluation window closed'); };
+    app.use('/api/eval',conversationRouter({start:closed,message:closed}));
+  } else if (conversations) {
     app.use('/api/eval',conversationRouter(conversations));
     app.use('/api/chat',conversationRouter(conversations,true));
   }

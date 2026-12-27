@@ -7,7 +7,7 @@ export type List={items:Shipment[];total:number}
 export type Series={name:string;value:number;total?:number}[]
 export type Stats={total:number;replies:number;contacted:number;response:number|null;resolved:number;scheduled:number;addresses:number;prepaid:number;rto:number;escalated:number;optouts:number;median:number|null;cost:number|null;outcomes:Series;reasons:Series;languages:Series;brands:Series;trend:Series}
 export type Policy={brand:string;languages:string;reattempt:number;address:number;prepaid:number;reminder:number;sla:number;cost:number}
-export type Session={token:string;demo:boolean}
+export type Session={token:string;demo:boolean;passwordRequired?:boolean}
 export let session:Session|undefined
 export function setSession(value?:Session){session=value}
 export async function api<T>(path:string,data?:unknown,method=data===undefined?'GET':'POST'):Promise<T>{

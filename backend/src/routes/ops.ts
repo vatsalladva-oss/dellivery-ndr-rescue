@@ -66,19 +66,20 @@ export function operations({agent,writer,password,demo=false,polling}:OpsOptions
     (tenant_id,ndr_shipment_id,awb,event_type,source,occurred_at,created_at) VALUES (?,?,?,?,'ops',?,?)`)
     .run(tenant,s.id,s.awb,event,store.clock().toISOString(),store.clock().toISOString());
   router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
-  router.get('/ops/mode',(_req,res)=>res.json({demo}));
+  const protection=demo && password!==undefined ? {passwordRequired:true} : {};
+  router.get('/ops/mode',(_req,res)=>res.json({demo,...protection}));
   let failures=0,until=0;
   router.post('/ops/login',route(req=>{
     const input=z.object({password:z.string().max(256)}).strict().parse(req.body);
     if(Date.now()>until){failures=0;until=Date.now()+60000;}
     if(failures>=10)throw new HttpError(429,'WAIT','Wait one minute before trying again');
     const a=digest(input.password),b=digest(password??'');
-    if(!demo && ((password?.length??0)<16 || !timingSafeEqual(a,b))){failures++;throw unauthorized();}
+    if((!demo || protection.passwordRequired) && ((password?.length??0)<16 || !timingSafeEqual(a,b))){failures++;throw unauthorized();}
     for(const [k,v] of sessions)if(v<Date.now())sessions.delete(k);
     const token=randomBytes(32).toString('hex');
     if(sessions.size>=256)throw new HttpError(429,'WAIT','Session capacity reached');
     sessions.set(digest(token).toString('hex'),Date.now()+8*3600000);
-    return {token,demo};
+    return {token,demo,...protection};
   }));
   router.use('/ops',(req,_res,next)=>{session(req);next();});
   router.post('/ops/logout',route(req=>({ok:sessions.delete(session(req))})));

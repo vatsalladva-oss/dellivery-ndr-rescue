@@ -52,6 +52,12 @@ async function main(){
   const db=new Database(':memory:');
   runMigrations(db);
   const demo=sandbox(db);
+  await seedDemo(demo);
+  const app=createApp({db,logger:createLogger('error'),ops:{...demo,demo:true}});
+  app.listen(3100,'127.0.0.1',()=>console.log('Local demo API ready on 127.0.0.1:3100'));
+}
+
+export async function seedDemo(demo:ReturnType<typeof sandbox>){
   const now=Date.now();
   for(let i=1;i<=126;i++){
     const start=new Date(now-((126-i)*158+90)*60000);
@@ -79,7 +85,5 @@ async function main(){
     demo.fail(false);
   }
   demo.clock();
-  const app=createApp({db,logger:createLogger('error'),ops:{...demo,demo:true}});
-  app.listen(3100,'127.0.0.1',()=>console.log('Local demo API ready on 127.0.0.1:3100'));
 }
 if(require.main===module)void main();

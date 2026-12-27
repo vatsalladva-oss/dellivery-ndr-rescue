@@ -39,7 +39,7 @@ function endpoint(handler: (req: Request) => Promise<unknown>) {
   };
 }
 
-export function conversationRouter(service: ConversationService, chat = false) {
+export function conversationRouter(service: Pick<ConversationService,"start"|"message">, chat = false) {
   const router = Router();
   router.post('/conversations',endpoint(async req => {
     if (chat) {

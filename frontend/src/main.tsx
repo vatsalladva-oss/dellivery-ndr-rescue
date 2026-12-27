@@ -18,17 +18,17 @@ const pages=[
 ] as const
 function Logo(){return <div className="logo"><span><Boxes/></span><div>Dellivery<small>NDR Rescue</small></div></div>}
 function Login({enter}:{enter:(s:Session)=>void}){
-  const mode=useData<{demo:boolean}>('ops/mode')
+  const mode=useData<{demo:boolean;passwordRequired?:boolean}>('ops/mode')
   const [error,set]=useState(''),[busy,wait]=useState(false)
   async function login(password:string){
     wait(true)
     try{enter(await api<Session>('ops/login',{password}))}catch(e){set((e as Error).message)}finally{wait(false)}
   }
-  useEffect(()=>{if(mode.data?.demo)void login('')},[mode.data])
+  useEffect(()=>{if(mode.data?.demo&&!mode.data.passwordRequired)void login('')},[mode.data])
   return <main className="login"><form className="card" onSubmit={e=>{e.preventDefault();void login(String(new FormData(e.currentTarget).get('password')||''))}}>
     <Logo/><h1>Operations sign in</h1>
-    {mode.data?<>{mode.data.demo?<p>Mock demo · No live writes</p>:<label>Operations password<input name="password" type="password" required autoComplete="current-password"/></label>}
-    <button className="primary" disabled={busy}>{mode.data.demo?'Open demo':'Sign in'}<ArrowRight/></button></>:<State error={mode.error}/>}
+    {mode.data?<>{mode.data.demo&&!mode.data.passwordRequired?<p>Mock demo · No live writes</p>:<label>Operations password<input name="password" type="password" required autoComplete="current-password"/></label>}
+    <button className="primary" disabled={busy}>{mode.data.demo&&!mode.data.passwordRequired?'Open demo':'Sign in'}<ArrowRight/></button></>:<State error={mode.error}/>}
     {error&&<p role="alert">{error}</p>}</form></main>
 }
 function App(){
@@ -48,7 +48,7 @@ function App(){
       {(i===0||i===4)&&<small>{i===0?'Workspace':'Management'}</small>}
       <NavLink onClick={()=>show(false)} title={label} to={'/'+slug}><Icon/><span>{label}</span></NavLink></div>)}</nav>
       <div className="operator"><b>OP</b><span>Operations desk<small>Operator</small></span>
-      {!user.demo&&<button title="Sign out" onClick={()=>void api('ops/logout',{}).finally(()=>enter())}><LogOut/></button>}</div>
+      {(!user.demo||user.passwordRequired)&&<button title="Sign out" onClick={()=>void api('ops/logout',{}).finally(()=>enter())}><LogOut/></button>}</div>
     </aside>
     <section className="body"><header><button aria-label="Toggle navigation" onClick={()=>innerWidth<=850?show(!mobile):collapse(!mini)}><PanelLeft/></button>
     <span className="crumb">Workspace <ChevronRight size={14}/></span><strong>{current?.[1]}</strong>

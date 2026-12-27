@@ -1,5 +1,9 @@
 # Dellivery NDR Rescue
 
+[Open the hosted demo](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app) · [Health](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app/health) · [Deployment notes](docs/phase104.md)
+
+Private operations login required. Use synthetic data only. The temporary Railway Trial may sleep or expire. The hosted evaluator is closed.
+
 When a courier cannot complete a delivery, a non-delivery report (NDR) records the failed attempt. This pilot helps customers choose a next step and gives operators an auditable record of what changed. Its goal is to reduce avoidable returns without making unconfirmed shipment changes.
 
 The TypeScript backend polls the TMS, stores NDRs in SQLite and runs a conversation agent in English, Hindi, Hinglish and Tamil. Deterministic rules handle safety and familiar requests. Optional Gemini classification receives protected context. The agent collects missing details, asks for confirmation and reconciles uncertain writes. STOP suppresses outreach. Operators can take over conversations in the React dashboard.

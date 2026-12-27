@@ -1,5 +1,7 @@
 # Dellivery NDR Rescue
 
+[Reviewer package and evaluator status](docs/phase105.md) · [One-page discovery summary](docs/discovery-summary.md) · [Demo walkthrough](docs/demo-guide.md)
+
 [Open the hosted demo](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app) · [Health](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app/health) · [Deployment notes](docs/phase104.md)
 
 Private operations login required. Use synthetic data only. The temporary Railway Trial may sleep or expire. The hosted evaluator is closed.
@@ -11,6 +13,8 @@ The TypeScript backend polls the TMS, stores NDRs in SQLite and runs a conversat
 Use Node.js 24 and npm. See the [pilot runbook](docs/pilot-security.md), [architecture](ARCHITECTURE.md), [assignment coverage](docs/requirements-checklist.md) and [publication review](docs/phase103.md).
 
 ## What was verified
+
+The [hosted verification](docs/phase104.md) brought the baseline to 445 tests with three additional deployment checks. The evaluator success contract below applies only to an authorized integration. The public demo returns 503 EVALUATOR_CLOSED.
 
 - [Offline checks](docs/phase102.md) covered 442 automated tests and 536 conversation cases, with some overlap. In the [independent synthetic evaluation](docs/phase977.md) all 20 conversations passed, including 17 live Gemini classifications and three deterministic decisions.
 - [Sandbox integration](docs/phase98.md) verified scheduling, address correction and return to origin through the evaluator on separate disposable records. **Live prepaid conversion and STOP synchronization remain unverified.** External TMS notification suppression is unconfirmed. Application outreach is simulated, with no real WhatsApp delivery.

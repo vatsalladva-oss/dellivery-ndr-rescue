@@ -1,3 +1,4 @@
+import {seal,openField} from '../privacy';
 import { phoneKey } from '../utils/phone';
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
@@ -25,6 +26,7 @@ export type WriteActionType =
 export interface WriteBackInput {
   // Recheck after asynchronous validation or waiting for a previous action.
   canDispatch?: () => boolean;
+  retryAuditId?: number;
   tenantId: string;
   ndrShipmentId: number;
   conversationId?: string | null;
@@ -199,7 +201,7 @@ export class WriteBackService {
 
     const now = utcNowIso();
     const idempotencyKey = `wb_${input.actionType}_${input.ndrShipmentId}_${requestHash.slice(0, 16)}`;
-    const payloadJson = JSON.stringify(input.payload);
+    const payloadJson = seal(this.db,'request:'+input.tenantId+':'+idempotencyKey,JSON.stringify(input.payload));
 
     return runInTransaction(this.db, () => {
       const doubleCheck = this.findExistingAction(
@@ -275,13 +277,17 @@ export class WriteBackService {
 
     if (input.canDispatch && !input.canDispatch()) throw new Error('Action suspended');
     const endpoint = endpointFor(input.actionType, input.awb);
-    const record = this.reserveAction(input, requestHash, endpoint);
+    const record = input.retryAuditId === undefined ? this.reserveAction(input, requestHash, endpoint)
+      : this.findExistingAction(input.tenantId,input.ndrShipmentId,input.actionType,requestHash);
+    if (!record || (input.retryAuditId !== undefined && record.audit_id !== input.retryAuditId)) {
+      throw new Error('Original audit and key required');
+    }
 
     if (record.audit_status === 'succeeded' || record.key_status === 'succeeded') {
       let cachedResponse: ShipmentWriteResponse | ShipmentResponse | null = null;
       if (record.response_body_json) {
         try {
-          cachedResponse = JSON.parse(record.response_body_json) as ShipmentWriteResponse;
+          cachedResponse = JSON.parse(openField(this.db,'response:'+input.tenantId+':'+record.idempotency_key,record.response_body_json)) as ShipmentWriteResponse;
         } catch {
           cachedResponse = null;
         }
@@ -296,7 +302,7 @@ export class WriteBackService {
     }
 
     // Reuse the persisted payload & key verbatim on retries or after restart.
-    const storedPayload = JSON.parse(record.request_payload_json) as WriteBackInput['payload'];
+    const storedPayload = JSON.parse(openField(this.db,'request:'+input.tenantId+':'+record.idempotency_key,record.request_payload_json)) as WriteBackInput['payload'];
     const nowStart = utcNowIso();
     this.db
       .prepare(
@@ -428,7 +434,7 @@ export class WriteBackService {
     responseBody: ShipmentWriteResponse | ShipmentResponse,
   ): void {
     const now = utcNowIso();
-    const responseJson = JSON.stringify(responseBody);
+    const responseJson = seal(this.db,'response:'+input.tenantId+':'+record.idempotency_key,JSON.stringify(responseBody));
 
     runInTransaction(this.db, () => {
       this.db

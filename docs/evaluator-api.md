@@ -1,11 +1,13 @@
 # Evaluator and customer chat API
 
-Run the backend from the repository root. The examples below use synthetic identifiers. Replace the AWB with an authorized open NDR. Use HTTPS outside localhost. Keep request bodies, bearer headers, payment links and conversation IDs out of proxy and application logs.
+See [current capability security](pilot-security.md) for absolute expiry, 16 KiB body cap, process-wide throttling and the residual bearer risk. The request and response shapes remain unchanged.
+
+Run the backend from the backend directory. The examples below use synthetic identifiers. Replace the AWB with an authorized open NDR. Use HTTPS outside localhost. Keep request bodies, bearer headers, payment links and conversation IDs out of proxy and application logs.
 
 ## Configuration
 
 - Set `EVAL_ENCRYPTION_KEY` to the standard padded Base64 encoding of 32 cryptographically random bytes. Keep this separate from all TMS and LLM credentials. Use the same secret and SQLite file across restarts. Back up the secret separately in a secret manager. Changing it without migrating records loses access to prior credentials and changes tenant identities.
-- `TMS_BASE_URL` selects the trusted TMS origin. Use the verified sandbox default or configure a trusted HTTPS origin. The evaluator never substitutes `TMS_API_KEY` or `TMS_TENANT_ID`. The client uses the shared per-key limiter, request timeout and retry settings.
+- `TMS_BASE_URL` selects the trusted TMS origin. Only the approved HTTPS sandbox origin is accepted. The evaluator never substitutes `TMS_API_KEY` or `TMS_TENANT_ID`. The client uses the shared per-key limiter, request timeout and retry settings.
 - `DATABASE_PATH` selects the SQLite file. The server runs migrations on startup. Use a separate test database for manual evaluation. `PORT` defaults to 3000.
 - The optional LLM fallback uses `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` and, for openai-compatible, `LLM_BASE_URL`. Set the provider to disabled for deterministic-only tests. Ambiguous input can escalate.
 
@@ -52,7 +54,7 @@ These are illustrations. Confirmation and STOP can modify TMS. Use mocks unless 
 | Flat 1, near Example, 12345 → corrected six-digit PIN → yes | Address fields remain local. TMS validates serviceability before the update. An unsupported PIN requires correction and fresh consent. |
 | ஆன்லைன் கட்டணம் → ஆம் | Tamil consent followed by a verified payment link |
 | nahi chahiye → haan | Hinglish return confirmation followed by RTO |
-| STOP | Immediate persistent suppression and awaited opt-out sync. Returns `{"messages":[]}` even if sync needs retry. |
+| STOP | Immediate persistent suppression and awaited opt-out sync. The first STOP returns one localized acknowledgment even on sync failure. Repeated STOP and later turns return empty messages. |
 | Cricket score / refund request / abuse | Redirect, refuse unauthorized promises or politely end the chat |
 
 ### Simulator API
@@ -71,7 +73,7 @@ Use `POST /api/chat/conversations` with `{"awb":"TEST-1"}`, then `POST /api/chat
 | 401 | TMS refused credentials at start, or simulator bearer missing |
 | 404 | Unknown shipment, missing open NDR, unknown conversation or mismatched simulator tenant |
 | 409 | Inactive shipment, channel conflict or concurrent turn. Wait for the current response and review before retrying. |
-| 429 | Upstream rate limit after retries |
+| 429 | Local rate limit or upstream rate limit after retries |
 | 500 / 502 | Internal processing failure or unexpected TMS response |
 | 503 / 504 | Missing or unreadable credential configuration, unavailable TMS or timeout |
 
@@ -95,23 +97,11 @@ npm.cmd test
 npm.cmd test -- tests/evaluator.test.ts
 ```
 
-For a manual sandbox read, use a dedicated local database. In the first PowerShell window, from the repository root, generate a process-only secret once. Keep this shell open and use only the final start command when restarting. For persistent deployments inject the original secret from a secret manager instead.
+Only after explicit sandbox approval, follow the [protected restart and isolated database instructions](runtime-configuration.md). Keep polling disabled. In a second PowerShell window, run the following. It reads a real shipment and persists a local proposal. It does not confirm or opt out. Use a fresh open event. Do not share the returned ID.
 
 ```powershell
-Set-Location .\backend
-$env:EVAL_ENCRYPTION_KEY = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))"
-$env:DATABASE_PATH = './data/manual-eval.db'
-$env:LLM_PROVIDER = 'disabled'
-$env:PORT = '3000'
-npm.cmd run build
-npm.cmd start
-```
-
-In a second PowerShell window, run the following. It reads a real shipment and persists a local proposal. It does not confirm or opt out. Use a fresh open event. Do not share the returned ID.
-
-```powershell
-$base = 'http://localhost:3000/api/eval/conversations'
-$awb = Read-Host 'Authorized open AWB'
+$base = 'http://127.0.0.1:3210/api/eval/conversations'
+$awb = Read-Host 'Approved disposable open AWB'
 $secure = Read-Host 'Evaluator TMS key' -AsSecureString
 try {
   $body = @{awb=$awb; tms_api_key=[Net.NetworkCredential]::new('', $secure).Password} | ConvertTo-Json -Compress
@@ -120,8 +110,8 @@ try {
   $body = $null
   $secure.Dispose()
 }
-$session.messages
+$session.messages.Count
 $uri = "$base/$($session.conversation_id)/messages"
 $proposal = @{text='tomorrow morning'} | ConvertTo-Json -Compress
-Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -Body $proposal
+$result = Invoke-RestMethod -Method Post -Uri $uri -ContentType 'application/json' -Body $proposal
 ```

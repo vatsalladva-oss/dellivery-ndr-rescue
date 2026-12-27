@@ -1,0 +1,10 @@
+{"id":1,"language":"en","message":"I missed the courier and need another visit later this week.","intent":"reattempt_scheduling"}
+{"id":2,"language":"en","message":"Please do not cancel the parcel. I am unsure what to do.","intent":"unclear"}
+{"id":3,"language":"hi","message":"मुझे इस ऑर्डर की जगह बदल कर सही करनी है।","intent":"address_correction"}
+{"id":4,"language":"hi","message":"पैसे दो बार कट गए हैं, मुझे रकम वापस चाहिए।","intent":"refund_or_discount"}
+{"id":5,"language":"hi","message":"मुझे नकदी के बजाय डिलीवरी से पहले भुगतान करना है।","intent":"cod_to_prepaid"}
+{"id":6,"language":"hi","message":"यह ऑर्डर वापस भेज दो, मुझे नहीं चाहिए।","intent":"delivery_refusal"}
+{"id":7,"language":"hinglish","message":"Mujhe digital pay karna hai, cash dena nahi hai.","intent":"cod_to_prepaid"}
+{"id":8,"language":"hinglish","message":"Mujhe samajh nahi aa raha hai, order cancel mat karo.","intent":"unclear"}
+{"id":9,"language":"ta","message":"என் பொருள் புதிய இடத்திற்கு செல்ல வேண்டும், முகவரியை மாற்றவும்.","intent":"address_correction"}
+{"id":10,"language":"ta","message":"வீட்டில் இல்லை, பொருள் வேறு நாளில் மீண்டும் வர வேண்டும்.","intent":"reattempt_scheduling"}

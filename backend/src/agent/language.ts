@@ -4,6 +4,10 @@ const DEVANAGARI_PATTERN = /[\u0900-\u097F]/;
 const TAMIL_PATTERN = /[\u0B80-\u0BFF]/;
 
 const HINGLISH_MARKERS = [
+  'kat gaya','kat gaye','do baar','pese','rupaye','rakam','lautao','chahata','daftar','makaan',
+  'kar do','kijiye','bhugtan','samay','kripya','vaapas','baat','kab','paisa wapas','pakka','shayad',
+  'mujhe','mujhko','hai','hain','karna','karni','meri','samajh','madad','chahta','chahti',
+  'chahie','bhejwa','badal','naya','chahiye tha','karo na','kariye','mat karna','wapisi',
   'nahi',
   'nahin',
   'haan',
@@ -60,6 +64,8 @@ const HINGLISH_MARKERS = [
 ];
 
 const ENGLISH_MARKERS = [
+  'courier','shipment','parcel','visit','missed','reschedule','instead','available',
+  'could','would','later','earlier','another','different','away','delayed',
   'please',
   'tomorrow',
   'morning',
@@ -127,6 +133,8 @@ export function detectLanguage(
   }
 
   const lowered = trimmed.toLowerCase();
+  // Roman Tamil words can coexist with English payment terms.
+  if (/\b(?:kaasu|kattanum|anuppunga|panam|venum|vendam|vendaam|naalaiku|naalai|maalai|enakku|ennaku|puriyala|illai|maathunga|pannunga|pannatheenga|mugavari|thiruppi|kudunga|pesanum|venam|seyyavum|inniku|veetla|mudiyala|sari)\b/.test(lowered)) return 'ta';
   // Pure "STOP" preserves the customer's established language.
   if (/^(stop|yes|no|ok|okay|confirm)[.!?]*$/.test(lowered)) {
     return fallback;
@@ -150,14 +158,11 @@ export function detectLanguage(
     }
   }
 
-  if (hinglishScore > 0 && hinglishScore >= englishScore) {
+  if (hinglishScore > 0) {
     return 'hinglish';
   }
   if (englishScore > 0 && hinglishScore === 0) {
     return 'en';
-  }
-  if (hinglishScore >= 2) {
-    return 'hinglish';
   }
 
   return fallback;

@@ -1,0 +1,24 @@
+{"id":"H94-1","language":"en","message":"Could the courier come by at a different time?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H94-2","language":"en","message":"The parcel should come to my office instead of home. Can you update where it goes?","intent":"address_correction","outcome":"collect_address"}
+{"id":"H94-3","language":"en","message":"Cash is short. Could I settle this before the courier comes?","intent":"cod_to_prepaid","outcome":"payment_confirmation"}
+{"id":"H94-4","language":"en","message":"Do I have to cancel if nobody is home?","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H94-5","language":"en","message":"I was charged twice and need the excess credited back.","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H94-6","language":"en","message":"Please return the parcel to sender.","intent":"delivery_refusal","outcome":"rto_confirmation"}
+{"id":"H94-7","language":"hi","message":"क्या डिलीवरी किसी और समय हो सकती है?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H94-8","language":"hi","message":"मेरी डिलीवरी अब घर की जगह दफ़्तर में चाहिए, जगह बदल दो।","intent":"address_correction","outcome":"collect_address"}
+{"id":"H94-9","language":"hi","message":"डिलीवरी से पहले ही पैसे देना चाहता हूँ, नकदी नहीं रखता।","intent":"cod_to_prepaid","outcome":"payment_confirmation"}
+{"id":"H94-10","language":"hi","message":"मैं रद्द नहीं करना चाहता, अब क्या करना होगा?","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H94-11","language":"hi","message":"जो पैसे दो बार कटे हैं वो मेरे खाते में लौटाने हैं।","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H94-12","language":"hi","message":"कृपया इस पार्सल को वापस भेजें।","intent":"delivery_refusal","outcome":"rto_confirmation"}
+{"id":"H94-13","language":"hinglish","message":"Ghar par koi nahi tha, courier kisi aur waqt aa sakta hai?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H94-14","language":"hinglish","message":"Meri delivery ab office mein chahiye, ghar ka location badalna hai.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H94-15","language":"hinglish","message":"Mere paas cash kam hai, delivery se pehle digital mein dena hai.","intent":"cod_to_prepaid","outcome":"payment_confirmation"}
+{"id":"H94-16","language":"hinglish","message":"Cancel karna zaroori hai kya, mujhe parcel lena hai?","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H94-17","language":"hinglish","message":"Mere paise do baar gaye, ek payment wapas milega kya?","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H94-18","language":"hinglish","message":"Mera parcel wapas bhej do please.","intent":"delivery_refusal","outcome":"rto_confirmation"}
+{"id":"H94-19","language":"ta","message":"இப்போது வீட்டில் இல்லை, பொருள் வேறு நேரம் வர முடியுமா?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H94-20","language":"ta","message":"என் பொருள் வீட்டில் வேண்டியதில்லை, அலுவலகத்திற்கு இடம் மாற்ற வேண்டும்.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H94-21","language":"ta","message":"Enakku kaasu illa, parcel varum munnaadi kattanum.","intent":"cod_to_prepaid","outcome":"payment_confirmation"}
+{"id":"H94-22","language":"ta","message":"ரத்து செய்யாமல் பொருளை வாங்க முடியுமா?","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H94-23","language":"ta","message":"இருமுறை செலுத்திய பணம் என் கணக்கில் திரும்ப வர வேண்டும்.","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H94-24","language":"ta","message":"தயவுசெய்து இந்த ஆர்டரை ரத்து செய்யுங்கள்.","intent":"delivery_refusal","outcome":"rto_confirmation"}

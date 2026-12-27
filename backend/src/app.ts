@@ -1,3 +1,4 @@
+import { operations,type OpsOptions } from './routes/ops';
 import express, { type Express } from 'express';
 import type Database from 'better-sqlite3';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler';
@@ -13,6 +14,8 @@ import type { Logger } from './utils/logger';
 export interface AppDependencies {
   db: Database.Database;
   logger: Logger;
+  evalRpm?:number;
+  ops?: OpsOptions;
   conversations?: ConversationService;
   ingestionService?: NdrIngestionService;
   rateLimiter?: TmsRateLimiter;
@@ -23,18 +26,32 @@ export function createApp({
   db,
   logger,
   ingestionService,
+  ops,
   conversations,
   rateLimiter,
   ingestionAdminKey,
+  evalRpm=120,
 }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use((req,res,next)=>{
+    res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",'Cross-Origin-Resource-Policy':'same-origin'});
+    next();
+  });
+  // Global sliding cap also bounds malformed IDs and requests from spoofed proxy addresses.
+  const hits:number[]=[];
+  app.use(['/api/eval','/api/chat'],(req,res,next)=>{
+    const now=Date.now();while(hits.length && hits[0]!<=now-60000)hits.shift();
+    if(hits.length>=evalRpm){res.set('Retry-After','60').status(429).json({error:{code:'RATE_LIMIT',message:'Try again later'}});return;}
+    hits.push(now);next();
+  },express.json({limit:'16kb',inflate:false}));
+  app.use(express.json({limit:'64kb',inflate:false}));
   app.use(createRequestLogger(logger));
 
   app.use('/health', createHealthRouter(db));
 
+  if (ops) app.use('/api',operations({...ops,polling:ingestionService}));
   if (conversations) {
     app.use('/api/eval',conversationRouter(conversations));
     app.use('/api/chat',conversationRouter(conversations,true));

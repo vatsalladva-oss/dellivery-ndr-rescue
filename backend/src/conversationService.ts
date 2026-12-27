@@ -14,6 +14,7 @@ import type { Logger } from './utils/logger';
 
 interface Options extends Omit<TmsClientOptions,'apiKey'> {
   encryptionKey?: string;
+  ttlMinutes?: number;
   provider?: LlmProvider;
   clock?: () => Date;
 }
@@ -98,6 +99,7 @@ export class ConversationService {
         throw new HttpError(409,'CHANNEL_CONFLICT','This NDR already has a conversation on another channel');
       }
       let turn = store.start(row.id);
+      this.checkExpiry(turn.conversation_id);
       if (chat && !prior) {
         this.db.prepare('INSERT INTO chat_sessions(conversation_id) VALUES (?)').run(turn.conversation_id);
       }
@@ -108,16 +110,24 @@ export class ConversationService {
     });
   }
 
+  private checkExpiry(id:string){
+    const started=this.db.prepare('SELECT started_at FROM conversations WHERE id=?').pluck().get(id) as string;
+    const deadline=Date.parse(started)+(this.options.ttlMinutes??1440)*60000;
+    if(!Number.isFinite(deadline)||(this.options.clock?.()??new Date()).getTime()>=deadline)throw missing();
+  }
+
   async message(id: string, text: string, chatToken?: string) {
     const row = this.db.prepare(`SELECT tenant_id FROM conversations WHERE id=? AND channel='eval' AND is_eval=1
       AND EXISTS(SELECT 1 FROM chat_sessions WHERE conversation_id=conversations.id)=?`)
       .get(id,Number(chatToken !== undefined)) as {tenant_id:string} | undefined;
     if (!row || (chatToken !== undefined && this.vault.tenant(chatToken) !== row.tenant_id)) throw missing();
+    this.checkExpiry(id);
     const token = this.vault.read(row.tenant_id);
     if (text.includes(token)) throw new HttpError(400,'INVALID_MESSAGE','Do not send credentials');
     // One Express process owns this SQLite database. Never queue a second yes behind a new proposal.
     const stop = isOptOutMessage(text);
     const lock = stop ? id + ':stop' : id;
+    if (stop && this.active.has(lock)) return {messages:[]};
     if (this.active.has(lock) || (!stop && this.active.has(id + ':stop'))) throw busy();
     this.active.add(lock);
     try {

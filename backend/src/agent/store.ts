@@ -1,7 +1,8 @@
+import {seal,openField} from '../privacy';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { normalizePreferredLanguage } from './language';
-import { buildGreeting, buildConfirmationPrompt, buildReminderMessage } from './templates';
+import { buildOptOutConfirmation, buildGreeting, buildConfirmationPrompt, buildReminderMessage } from './templates';
 import { mapWorkflowStateToStatus, type ConversationStateData, type TurnResponse, type WorkflowState } from './types';
 
 import { phoneKey } from '../utils/phone';
@@ -62,7 +63,8 @@ export class ConversationStore {
     const now = this.clock().toISOString();
     const phone = s.customer_phone;
     const key = phoneKey(phone);
-    this.db.prepare(`INSERT OR IGNORE INTO customer_opt_outs
+    const existing = this.optedOut(phone);
+    const first = this.db.prepare(`INSERT OR IGNORE INTO customer_opt_outs
       (tenant_id,customer_phone,awb,ndr_shipment_id,conversation_id,reason,opted_out_at)
       VALUES (?,?,?,?,?,'STOP',?)`).run(this.tenant,key,s.awb,s.id,s.conversation_id,now);
     const others = this.db.prepare(`SELECT c.id,n.customer_phone FROM conversations c
@@ -72,6 +74,12 @@ export class ConversationStore {
       { id:string; customer_phone:string }[];
     for (const row of others) {
       if (phoneKey(row.customer_phone) === key) this.suppress(this.load(row.id));
+    }
+    if (!existing && first.changes === 1) {
+      s.data.pendingConfirmation = null;
+      s.data.draft = {};
+      s.data.optOutAckSent = true;
+      return this.save(s,'opted_out',buildOptOutConfirmation(s.data.language),'opt_out');
     }
     return this.suppress(s);
   }
@@ -100,7 +108,7 @@ export class ConversationStore {
       this.db.prepare(`INSERT INTO conversations
         (id,tenant_id,ndr_shipment_id,awb,started_at,created_at,updated_at,state_json,channel,is_eval)
         VALUES (?,?,?,?,?,?,?,?,?,?)`).run(id,this.tenant,shipmentId,shipment.awb,now,now,now,
-          JSON.stringify(data),this.channel,Number(this.channel === 'eval'));
+          seal(this.db,'state:'+id,JSON.stringify(data)),this.channel,Number(this.channel === 'eval'));
       const session = this.load(id);
       if (this.optedOut(session.customer_phone)) return this.suppress(session);
       return this.save(session, 'awaiting_customer', buildGreeting(language, {
@@ -115,13 +123,17 @@ export class ConversationStore {
       WHERE c.tenant_id=? AND c.id=? AND c.channel=?`).get(this.tenant,id,this.channel) as
       (Shipment & { channel: Session['channel']; conversation_id: string; workflow_state: WorkflowState; state_json: string }) | undefined;
     if (!row?.state_json) throw new Error('Unknown agent conversation');
-    return { ...row, data: JSON.parse(row.state_json) };
+    const scope=this.tenant+':'+row.awb;
+    return { ...row,customer_name:openField(this.db,'name:'+scope,row.customer_name),
+      address_line1:openField(this.db,'street:'+scope,row.address_line1),
+      landmark:row.landmark&&openField(this.db,'landmark:'+scope,row.landmark),
+      data: JSON.parse(openField(this.db,'state:'+row.conversation_id,row.state_json)) };
   }
 
   record(s: Session, role: 'customer' | 'agent', text: string, externalId?: string): void {
     this.db.prepare(`INSERT INTO messages
       (conversation_id,sender_role,text,language,external_message_id,created_at) VALUES (?,?,?,?,?,?)`)
-      .run(s.conversation_id,role,text,s.data.language,externalId ?? null,this.clock().toISOString());
+      .run(s.conversation_id,role,seal(this.db,'message:'+s.conversation_id,text),s.data.language,externalId ?? null,this.clock().toISOString());
   }
 
   response(s: Session, text?: string): TurnResponse {
@@ -153,6 +165,7 @@ export class ConversationStore {
       const rows = this.db.prepare(`SELECT r.conversation_id,r.status FROM reminders r JOIN conversations c
         ON c.id=r.conversation_id AND c.tenant_id=r.tenant_id WHERE r.tenant_id=? AND c.channel='whatsapp'
         AND c.state_json IS NOT NULL AND r.status IN ('scheduled','sent') AND r.scheduled_for<=?
+        AND NOT EXISTS(SELECT 1 FROM first_outreach f WHERE f.conversation_id=c.id AND f.status='queued')
         ORDER BY r.scheduled_for LIMIT 100`).all(this.tenant,now) as { conversation_id:string; status:string }[];
       const turns: TurnResponse[] = [];
       for (const row of rows) {
@@ -162,7 +175,9 @@ export class ConversationStore {
           this.schedule(s,false);
           continue;
         }
-        if (row.status === 'sent' || s.data.reminderCount) {
+        const policy=this.db.prepare('SELECT max_reminders FROM brand_configurations WHERE tenant_id=? AND brand_name=?')
+          .pluck().get(this.tenant,s.brand);
+        if (row.status === 'sent' || s.data.reminderCount || policy===0) {
           s.data.pendingConfirmation = null;
           turns.push(this.save(s,'escalated',undefined,'no_reply'));
           this.db.prepare("UPDATE reminders SET status='escalated',updated_at=? WHERE conversation_id=?")
@@ -187,7 +202,7 @@ export class ConversationStore {
     const done = ['closed','resolved','opted_out'].includes(state);
     this.db.prepare(`UPDATE conversations SET workflow_state=?,status=?,detected_language=?,
       state_json=?,updated_at=?,outcome=?,resolved_at=? WHERE tenant_id=? AND id=?`)
-      .run(state,mapWorkflowStateToStatus(state),s.data.language,JSON.stringify(s.data),now,
+      .run(state,mapWorkflowStateToStatus(state),s.data.language,seal(this.db,'state:'+s.conversation_id,JSON.stringify(s.data)),now,
         outcome ?? (state === 'escalated' ? 'escalated' : null),done ? now : null,this.tenant,s.conversation_id);
     const status = state === 'resolved' ? (outcome === 'rto' ? 'rto' : 'rescued')
       : done || state === 'escalated' ? state : 'in_progress';

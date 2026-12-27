@@ -5,6 +5,8 @@
   "description": "Backend API and SQLite persistence for Dellivery NDR Rescue Agent",
   "type": "commonjs",
   "scripts": {
+    "demo": "tsx src/demo.ts",
+    "evaluate": "tsx scripts/evaluate.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'),p=require('path');const src='src/db/migrations',dst='dist/db/migrations';fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src))if(f.endsWith('.sql'))fs.copyFileSync(p.join(src,f),p.join(dst,f));\"",
     "start": "node dist/server.js",
@@ -20,7 +22,7 @@
     "better-sqlite3": "^13.2.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "zod": "^3.24.2"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
@@ -30,6 +32,6 @@
     "supertest": "^7.0.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.6"
+    "vitest": "5.1.2"
   }
 }

@@ -1,3 +1,4 @@
+import { validateOrigin } from './origin';
 import type { z } from 'zod';
 import type { Logger } from '../utils/logger';
 import { TmsError, classifyHttpStatus, parseRetryAfterMs } from './errors';
@@ -60,7 +61,7 @@ export class TmsClient {
   private readonly random: () => number;
 
   constructor(options: TmsClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = validateOrigin(options.baseUrl,options.fetchImpl);
     this.apiKey = options.apiKey;
     this.rateLimiter = options.rateLimiter;
     this.logger = options.logger;
@@ -208,6 +209,9 @@ export class TmsClient {
     req: RequestOptions<T>,
   ): Promise<{ data: T; statusCode: number; headers: Headers }> {
     const url = this.buildUrl(req.path, req.query);
+    validateOrigin(this.baseUrl,this.fetchImpl);
+    if(new URL(url).origin!==this.baseUrl)throw Error('Unexpected TMS origin');
+    const route=req.path.replace(/(shipments|pincodes)\/[^/]+/, '$1/:id');
     let lastError: TmsError | undefined;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
@@ -275,7 +279,7 @@ export class TmsClient {
           const waitMs = this.computeBackoffMs(attempt, tmsErr.retryAfterMs);
           this.logger.warn('tms_retry', {
             method: req.method,
-            endpoint: req.path,
+            endpoint: route,
             statusCode: response.status,
             attempt: attempt + 1,
             waitMs,
@@ -294,7 +298,7 @@ export class TmsClient {
         if (!parsed.success) {
           throw new TmsError({
             kind: 'schema_invalid',
-            message: `Invalid TMS response schema for ${req.method} ${req.path}`,
+            message: `Invalid TMS response schema for ${req.method} ${route}`,
             statusCode: response.status,
             retryable: false,
             outcomeUncertain: req.isWrite,
@@ -333,7 +337,7 @@ export class TmsClient {
         const waitMs = this.computeBackoffMs(attempt);
         this.logger.warn('tms_retry', {
           method: req.method,
-          endpoint: req.path,
+          endpoint: route,
           attempt: attempt + 1,
           waitMs,
           errorKind: classified.kind,

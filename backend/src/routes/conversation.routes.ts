@@ -54,7 +54,7 @@ export function conversationRouter(service: ConversationService, chat = false) {
   router.post('/conversations/:id/messages',endpoint(async req => {
     const body = message.safeParse(req.body);
     if (!body.success) throw new HttpError(400,'INVALID_MESSAGE','Expected 1 to 2000 characters');
-    const id = z.string().uuid().safeParse(req.params.id);
+    const id = z.uuidv4().safeParse(req.params.id);
     if (!id.success) throw new HttpError(404,'CONVERSATION_NOT_FOUND','Conversation not found');
     return service.message(id.data,body.data.text,chat ? bearer(req) : undefined);
   }));

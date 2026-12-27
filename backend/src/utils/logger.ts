@@ -28,7 +28,7 @@ function sanitizeValue(
   depth: number,
   seen: WeakSet<object>,
 ): unknown {
-  if (key && REDACT_KEY_PATTERN.test(key)) {
+  if (key && (REDACT_KEY_PATTERN.test(key)||/session|conversation|awb|shipment|payload|payment|credential|tenant|customer|name|^text$|^message$/i.test(key))) {
     return '[REDACTED]';
   }
   if (depth > 5) {
@@ -38,7 +38,13 @@ function sanitizeValue(
     return value;
   }
   if (typeof value === 'string') {
-    return sanitizeString(value);
+    if(value==='ok'||value==='completed'||value==='interrupted'||value==='failed')return value;
+    if(key==='errorKind'&&/^(auth|rate_limited|validation|not_found|conflict|server_error|timeout|network|schema_invalid|unknown)$/.test(value))return value;
+    if(key==='method'&&/^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)$/.test(value))return value;
+    if(key==='path'||key==='endpoint'){
+      return /^\/(?:health|api\/conversation|unmatched|v1\/(?:ndr|shipments\/:id(?:\/(?:address|rto|reattempt|opt-out|payment-mode))?|pincodes\/:id))$/.test(value)?value:'[ROUTE]';
+    }
+    return '[REDACTED]';
   }
   if (typeof value === 'bigint') {
     return value.toString();
@@ -53,8 +59,8 @@ function sanitizeValue(
 
   if (value instanceof Error) {
     return {
-      name: value.name,
-      message: sanitizeString(value.message),
+      category:'exception',
+      indicators:sanitizeString(value.message).match(/Bearer \[REDACTED\]|api_key=\[REDACTED\]|\[REDACTED_PHONE\]/gi)??[],
     };
   }
   if (Array.isArray(value)) {
@@ -85,7 +91,7 @@ export function createLogger(minLevel: LogLevel = 'info'): Logger {
     const payload: Record<string, unknown> = {
       timestamp: new Date().toISOString(),
       level,
-      message: sanitizeString(message),
+      message: /^[a-z][a-z0-9_]{1,64}$/.test(message)?message:'application_event',
     };
     if (meta) {
       payload.meta = sanitizeValue(meta, undefined, 0, new WeakSet<object>());

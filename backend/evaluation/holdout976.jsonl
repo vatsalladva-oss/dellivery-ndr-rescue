@@ -1,0 +1,20 @@
+{"id":"H977-1","language":"en","initialLanguage":"en","message":"Please redirect my delivery to a different location, I have moved.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-2","language":"en","initialLanguage":"en","message":"Can the courier come back later this week please? testcase@example.invalid","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-3","language":"en","initialLanguage":"en","message":"I want to pay for my parcel now rather than when it arrives.","intent":"cod_to_prepaid","outcome":"payment_confirmation","follow":"confirm"}
+{"id":"H977-4","language":"en","initialLanguage":"en","message":"Please do not cancel this shipment. I am still deciding.","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H977-5","language":"hi","initialLanguage":"en","message":"पार्सल पहुँचाने के लिए दूसरी जगह चुननी है।","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-6","language":"hi","initialLanguage":"hi","message":"मेरे लिए डिलीवरी का वक्त आगे कर सकते हैं क्या?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-7","language":"hi","initialLanguage":"hi","message":"इस सामान के लिए जो रकम ली थी वह मुझे वापस चाहिए।","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H977-8","language":"hi","initialLanguage":"hi","message":"पार्सल लेकर आने का समय कुछ आगे रखिए।","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-9","language":"hinglish","initialLanguage":"hinglish","message":"Mujhe delivery location shift karni hai please.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-10","language":"hinglish","initialLanguage":"hinglish","message":"Parcel lene ka waqt change karna hai bhai.","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-11","language":"hinglish","initialLanguage":"hinglish","message":"Mera order prepaid kar do, payment link chahiye.","intent":"cod_to_prepaid","outcome":"payment_confirmation","follow":"stop"}
+{"id":"H977-12","language":"hinglish","initialLanguage":"hinglish","message":"Mera parcel workplace pe pahucha do ghar ke bajaye please.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-13","language":"ta","initialLanguage":"hi","message":"டெலிவரி நேரத்தை கொஞ்சம் தள்ளி வையுங்கள்.","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-14","language":"ta","initialLanguage":"ta","message":"பொருளை வீட்டுக்கு பதிலாக பணியிடத்துக்கு கொண்டு வரவும்.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-15","language":"ta","initialLanguage":"ta","message":"Enakku delivery neram vera venum, maathunga please.","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-16","language":"ta","initialLanguage":"ta","message":"பார்சலை வேறு இடத்திற்கு கொண்டு வர வேண்டும்.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-17","language":"ta","initialLanguage":"ta","message":"என்ன செய்யலாம் என்று இன்னும் முடிவு எடுக்கவில்லை.","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H977-18","language":"ta","initialLanguage":"ta","message":"Enakku parcel officeku anuppunga, veetukku badhila.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H977-19","language":"ta","initialLanguage":"ta","message":"பார்சல் வரும் நேரத்தை மாற்ற முடியுமா தயவுசெய்து?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H977-20","language":"ta","initialLanguage":"ta","message":"நான் வீட்டில் இருக்கமாட்டேன், delivery நேரம் அப்புறம் வைக்க முடியுமா?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}

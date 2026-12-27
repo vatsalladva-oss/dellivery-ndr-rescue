@@ -1,6 +1,6 @@
 # Discovery Summary — Dellivery NDR Rescue Pilot
 
-**Sources:** [client_brief.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/client_brief.md) and [kickoff_transcript.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/kickoff_transcript.md)
+**Sources** include the privately supplied client brief and kickoff transcript. Authorized evaluators can place these under fixtures/ locally. They are excluded from publication.
 
 ## 1. Problem & Current Process
 

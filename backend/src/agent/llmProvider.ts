@@ -1,7 +1,12 @@
 import { z } from 'zod';
+import type { Availability } from './availability';
+import { geminiBase, gemini35, guardedGemini, isFreeModel } from './freeGemini';
+import { decisionFormat, validateResponse, type ValidationSample } from './structuredDecision';
+import { observeGemini, type TransportSample } from './geminiTransport';
 import { llmAgentDecisionSchema, type LlmAgentDecision } from './types';
 
 export interface LlmGenerateInput {
+  current?: () => boolean;
   systemPrompt: string;
   userMessage: string; // MUST already be PII-redacted
 }
@@ -46,6 +51,9 @@ const openAiChatResponseSchema = z.object({
 });
 
 export interface OpenAiCompatibleProviderOptions {
+  availability?: Availability;
+  structured?: boolean;
+  validation?: (sample:ValidationSample)=>void;
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -72,7 +80,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
   private readonly fetchImpl: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
 
-  constructor(options: OpenAiCompatibleProviderOptions) {
+  constructor(private readonly options: OpenAiCompatibleProviderOptions) {
     if (!options.apiKey.trim()) {
       throw new Error('LLM API key is required for OpenAiCompatibleLlmProvider');
     }
@@ -80,7 +88,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.model = options.model;
     this.timeoutMs = options.timeoutMs ?? 15_000;
-    this.maxRetries = options.maxRetries ?? 2;
+    this.maxRetries = options.structured || options.availability ? 0 : options.maxRetries ?? 2;
     this.inputCostPer1MUsd = options.inputCostPer1MUsd ?? 0.15;
     this.outputCostPer1MUsd = options.outputCostPer1MUsd ?? 0.6;
     this.usdToInrRate = options.usdToInrRate ?? 85;
@@ -99,7 +107,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
       const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 
       try {
-        const response = await this.fetchImpl(url, {
+        const dispatch = () => this.fetchImpl(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -108,16 +116,21 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
           body: JSON.stringify({
             model: this.model,
             temperature: 0.1,
-            response_format: { type: 'json_object' },
+            response_format: this.options.structured ? decisionFormat : { type: 'json_object' },
             messages: [
-              { role: 'system', content: input.systemPrompt },
+              { role: 'system', content: input.systemPrompt + (this.options.structured ?
+                '\nClassify only. Return extracted as {} with no entity values. Never authorize actions. Use a brief non-sensitive reply without links.' : '') },
               { role: 'user', content: input.userMessage },
             ],
           }),
           signal: controller.signal,
         });
 
+        const response = this.options.availability
+          ? await this.options.availability.send(dispatch,controller.signal,start+this.timeoutMs,input.current??(()=>true))
+          : await dispatch();
         const rawText = await response.text();
+        if (controller.signal.aborted || Date.now()-start>=this.timeoutMs) throw Error('Deadline exceeded');
         if (!response.ok) {
           retryable = response.status === 429 || response.status >= 500;
           const err = new Error(`LLM provider returned HTTP ${response.status}`);
@@ -129,9 +142,10 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
           continue;
         }
 
-        const envelope = openAiChatResponseSchema.parse(JSON.parse(rawText));
-        const content = envelope.choices[0]?.message.content ?? '';
-        const decision = llmAgentDecisionSchema.parse(JSON.parse(content));
+        const envelope = this.options.structured ? validateResponse(rawText,this.options.validation)
+          : openAiChatResponseSchema.parse(JSON.parse(rawText));
+        const decision = 'decision' in envelope ? envelope.decision
+          : llmAgentDecisionSchema.parse(JSON.parse(envelope.choices[0]!.message.content));
 
         const inputTokens = envelope.usage?.prompt_tokens ?? 0;
         const outputTokens = envelope.usage?.completion_tokens ?? 0;
@@ -204,6 +218,8 @@ export class MockLlmProvider implements LlmProvider {
  * Never silently substitutes MockLlmProvider.
  */
 export function createConfiguredLlmProvider(config: {
+  GEMINI_FREE_ONLY?: string;
+  GEMINI_BILLING_DISABLED?: string;
   LLM_PROVIDER?: string;
   LLM_API_KEY?: string;
   LLM_BASE_URL?: string;
@@ -213,7 +229,7 @@ export function createConfiguredLlmProvider(config: {
   LLM_INPUT_COST_PER_1M_USD?: number;
   LLM_OUTPUT_COST_PER_1M_USD?: number;
   USD_TO_INR_RATE?: number;
-}): LlmProvider | undefined {
+}, diagnostics?: (sample:TransportSample)=>void, validation?: (sample:ValidationSample)=>void, availability?: Availability): LlmProvider | undefined {
   if (config.LLM_PROVIDER === 'disabled' || !config.LLM_API_KEY?.trim() || !config.LLM_MODEL?.trim()) {
     return undefined;
   }
@@ -223,14 +239,26 @@ export function createConfiguredLlmProvider(config: {
   if (config.LLM_PROVIDER === 'openai-compatible' && !config.LLM_BASE_URL) {
     throw new Error('Set LLM_BASE_URL for an OpenAI-compatible endpoint');
   }
+  const free = config.GEMINI_FREE_ONLY !== 'NO';
+  if (free && config.GEMINI_BILLING_DISABLED==='YES' && (
+      !isFreeModel(config.LLM_MODEL) || config.LLM_PROVIDER!=='openai-compatible' ||
+      ![geminiBase,geminiBase+'/'].includes(config.LLM_BASE_URL??''))) {
+    throw Error('Unsupported free Gemini configuration');
+  }
   return new OpenAiCompatibleLlmProvider({
     apiKey: config.LLM_API_KEY,
     baseUrl: config.LLM_BASE_URL ?? 'https://api.openai.com/v1',
     model: config.LLM_MODEL,
+    structured: free && config.LLM_MODEL===gemini35,
+    availability: free && config.LLM_MODEL===gemini35 ? availability : undefined,
+    validation,
     timeoutMs: config.LLM_TIMEOUT_MS,
-    maxRetries: config.LLM_MAX_RETRIES,
-    inputCostPer1MUsd: config.LLM_INPUT_COST_PER_1M_USD,
-    outputCostPer1MUsd: config.LLM_OUTPUT_COST_PER_1M_USD,
+    fetchImpl: free ? (config.GEMINI_BILLING_DISABLED === 'YES' && config.LLM_PROVIDER === 'openai-compatible'
+      ? guardedGemini(diagnostics ? observeGemini(fetch,diagnostics) : fetch)
+      : async () => { throw Error('Free Gemini unavailable'); }) : undefined,
+    maxRetries: free ? 0 : config.LLM_MAX_RETRIES,
+    inputCostPer1MUsd: free ? 0 : config.LLM_INPUT_COST_PER_1M_USD,
+    outputCostPer1MUsd: free ? 0 : config.LLM_OUTPUT_COST_PER_1M_USD,
     usdToInrRate: config.USD_TO_INR_RATE,
   });
 }

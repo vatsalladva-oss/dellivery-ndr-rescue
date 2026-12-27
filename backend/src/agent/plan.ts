@@ -40,6 +40,8 @@ export function plan(s: Session, decision: FastPathResult, local: boolean, now: 
       d.draft = {};
       return collect(t.buildRejectionReply(lang));
     case 'reattempt_scheduling': {
+      // Only user details recognized by local parsing may become a dated proposal.
+      if (!local) return collect(t.buildInvalidReattemptReply(lang,'missing_details'));
       if (x.date) draft.date = x.date;
       else if (x.dayOffset != null) draft.date = addDaysToDateString(getIstDateString(now),x.dayOffset);
       if (x.slot) draft.slot = x.slot;
@@ -59,7 +61,14 @@ export function plan(s: Session, decision: FastPathResult, local: boolean, now: 
     }
     case 'address_correction':
     case 'landmark_update': {
-      for (const key of ['line1','landmark','pincode'] as const) {
+      // A fresh, generic correction must not re-offer an earlier address by accident.
+      if (!x.line1 && !x.landmark && !x.city && !x.pincode && pending?.actionType==='address_update') {
+        delete draft.line1;
+        delete draft.landmark;
+        delete draft.pincode;
+        delete draft.city;
+      }
+      for (const key of ['line1','landmark','pincode','city'] as const) {
         if (local && x[key]?.trim()) draft[key] = x[key]!.trim();
       }
       const { line1, landmark, pincode } = draft;
@@ -72,8 +81,8 @@ export function plan(s: Session, decision: FastPathResult, local: boolean, now: 
           (['line1','landmark','pincode'] as const).filter(k => !draft[k])));
       }
       const label = t.pick(lang,{ en:'Update address', hi:'पता बदलें', hinglish:'Pata badlein', ta:'முகவரியை மாற்றவும்' });
-      return propose('address_update',{ line1,landmark,pincode,city:s.city },
-        s.channel === 'eval' ? label : [label,line1,landmark,s.city,pincode].join(', '));
+      return propose('address_update',{ line1,landmark,pincode,city:draft.city??s.city },
+        label);
     }
     case 'cod_to_prepaid':
       if (s.payment_mode !== 'COD') return collect(t.buildClarificationReply(lang));
@@ -86,9 +95,10 @@ export function plan(s: Session, decision: FastPathResult, local: boolean, now: 
         d.refusalClarified = true;
         return collect(t.buildOrderNotRecognizedReply(lang));
       }
-      // Repeated denial still requires a separate confirmation.
+      return collect(t.buildClarificationReply(lang));
     case 'delivery_refusal':
     case 'rto_confirmation':
+      if (!local) return collect(t.buildClarificationReply(lang));
       return propose('rto',{ reason: 'Customer confirmed return' },t.pick(lang,{
         en:'Cancel and return this order to the sender', hi:'ऑर्डर रद्द कर वापस भेजें',
         hinglish:'Order cancel karke wapas bhejein', ta:'ஆர்டரை ரத்து செய்து திருப்பி அனுப்பவும்',

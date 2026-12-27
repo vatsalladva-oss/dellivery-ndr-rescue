@@ -31,3 +31,16 @@ it('never retries a non-retryable provider error or exposes the response body', 
     .rejects.toThrow(/^LLM provider returned HTTP 400$/);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
+
+it('computes both token charges per million and converts once to INR',async()=>{
+  const decision={language:'en',intent:'unclear',confidence:0.1,reply:'Please clarify'}
+  const provider=new OpenAiCompatibleLlmProvider({
+    apiKey:'synthetic',model:'test',baseUrl:'https://example.invalid',
+    inputCostPer1MUsd:2,outputCostPer1MUsd:5,usdToInrRate:80,
+    fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(decision)}}],
+      usage:{prompt_tokens:1000,completion_tokens:200}})
+  })
+  const {usage}=await provider.generateDecision({systemPrompt:'test',userMessage:'test'})
+  expect(usage.costUsd).toBeCloseTo(0.003,8)
+  expect(usage.costInr).toBeCloseTo(0.24,8)
+})

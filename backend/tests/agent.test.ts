@@ -74,6 +74,7 @@ it('silently suppresses existing and future chats after a repeated STOP', async 
   seed(2);
   const other = agent.start(2).conversation_id;
   await agent.receive(other,'pay online');
+  expect((await agent.receive(id,'STOP')).messages).toHaveLength(1);
   expect((await agent.receive(id,'STOP')).messages).toEqual([]);
   await agent.receive(id,'STOP');
   expect((await agent.receive(other,'yes')).workflow_state).toBe('opted_out');
@@ -109,7 +110,7 @@ it('uses the audited writer once for concurrent confirmed reattempts', async () 
   expect(db.prepare('SELECT status FROM tms_writeback_audit').all()).toEqual([{ status:'succeeded' }]);
 });
 
-it('syncs opt-out once and never replies to STOP', async () => {
+it('syncs opt-out once and suppresses repeated STOP', async () => {
   const optOutCustomer = vi.fn(async awb => ({
     data:{ ...writeResponse,awb,opted_out:true },statusCode:200,idempotentReplay:false,
   }));

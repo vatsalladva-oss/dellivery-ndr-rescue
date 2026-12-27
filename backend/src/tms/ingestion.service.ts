@@ -1,3 +1,4 @@
+import {seal} from '../privacy';
 import type Database from 'better-sqlite3';
 import { runInTransaction, utcNowIso } from '../db';
 import type { Logger } from '../utils/logger';
@@ -19,6 +20,7 @@ export interface IngestionRunResult {
 }
 
 export interface IngestionStatusSnapshot {
+  enabled:boolean;
   isRunning: boolean;
   pollIntervalMs: number;
   lastRun: IngestionRunResult | null;
@@ -32,6 +34,7 @@ export interface NdrIngestionServiceOptions {
   tenantId: string;
   logger: Logger;
   perPage?: number;
+  outreach?: import('../firstOutreach').FirstOutreach;
   pollIntervalMs?: number;
 }
 
@@ -48,26 +51,46 @@ export class NdrIngestionService {
   private lastSuccessfulPage = 0;
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(options: NdrIngestionServiceOptions) {
+  private stopping=false;
+  constructor(private options: NdrIngestionServiceOptions) {
     this.db = options.db;
     this.tmsClient = options.tmsClient;
     this.tenantId = options.tenantId;
     this.logger = options.logger;
     this.perPage = options.perPage ?? 50;
     this.pollIntervalMs = options.pollIntervalMs ?? 300_000;
+    const prior=this.db.prepare('SELECT snapshot FROM polling_progress WHERE tenant_id=?').pluck().get(this.tenantId);
+    if(typeof prior==='string'){
+      this.lastRun=JSON.parse(prior);
+      this.lastSuccessfulPage=this.lastRun?.lastPageCompleted??0;
+    }
+  }
+
+  private checkpoint(run:IngestionRunResult){
+    this.db.prepare('INSERT OR REPLACE INTO polling_progress VALUES (?,?)')
+      .run(this.tenantId,JSON.stringify({...run,error:undefined}));
+    this.lastRun=run;
+  }
+
+  async shutdown(){
+    this.stopping=true;
+    this.stopPolling();
+    await this.activeRun?.catch(()=>undefined);
   }
 
   public startPolling(): void {
     if (this.timer) {
       return;
     }
-    this.timer = setInterval(() => {
+    const tick=()=>{
       void this.syncOpenNdrs().catch((err: unknown) => {
         this.logger.error('scheduled_ndr_poll_failed', {
           error: err instanceof Error ? err : new Error('Unknown polling error'),
         });
       });
-    }, this.pollIntervalMs);
+    };
+    this.timer = setInterval(tick,this.pollIntervalMs);
+    tick();
     this.timer.unref?.();
   }
 
@@ -84,6 +107,7 @@ export class NdrIngestionService {
       .get(this.tenantId) as { count: number };
 
     return {
+      enabled:!!this.timer,
       isRunning: this.activeRun !== null,
       pollIntervalMs: this.pollIntervalMs,
       lastRun: this.lastRun,
@@ -97,6 +121,7 @@ export class NdrIngestionService {
     maxPages?: number;
     status?: 'open' | 'closed';
   }): Promise<IngestionRunResult> {
+    if(this.stopping)throw Error('Ingestion shutting down');
     // Prevent overlapping polling jobs; callers reuse the active run.
     if (this.activeRun) {
       this.logger.info('ndr_ingestion_already_running');
@@ -128,14 +153,18 @@ export class NdrIngestionService {
     let lastPageCompleted = currentPage - 1;
 
     try {
-      while (currentPage !== null && pagesFetched < maxPages) {
+      // Re-scan from page one on restart because the open feed can shift.
+      const progress=()=>this.checkpoint({startedAt,finishedAt:utcNowIso(),status:'interrupted',pagesFetched,
+        recordsSeen,insertedCount,updatedCount,timelineEventsCreated,lastPageCompleted,nextPage:currentPage});
+      progress();
+      while (!this.stopping && currentPage !== null && pagesFetched < maxPages) {
         const feed = await this.tmsClient.listNdrs({
           status: statusFilter,
           page: currentPage,
           perPage: this.perPage,
         });
 
-        const pageStats = this.persistPage(feed.data);
+        const pageStats = this.persistPage(feed.data.map(e=>statusFilter==='closed'?{...e,status:'closed'}:e),'poll',statusFilter==='open');
         pagesFetched += 1;
         recordsSeen += feed.data.length;
         insertedCount += pageStats.insertedCount;
@@ -144,6 +173,9 @@ export class NdrIngestionService {
         lastPageCompleted = feed.page;
         this.lastSuccessfulPage = feed.page;
         currentPage = feed.next_page;
+        progress();
+        if(statusFilter==='open')this.options.outreach?.drain();
+        if(currentPage!==null&&currentPage<=feed.page)throw Error('Invalid pagination sequence');
       }
 
       const result: IngestionRunResult = {
@@ -158,7 +190,7 @@ export class NdrIngestionService {
         lastPageCompleted,
         nextPage: currentPage,
       };
-      this.lastRun = result;
+      this.checkpoint(result);
       this.logger.info('ndr_ingestion_finished', {
         status: result.status,
         pagesFetched: result.pagesFetched,
@@ -170,7 +202,7 @@ export class NdrIngestionService {
       });
       return result;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown ingestion failure';
+      const message = 'Ingestion failed';
       const result: IngestionRunResult = {
         startedAt,
         finishedAt: utcNowIso(),
@@ -184,7 +216,7 @@ export class NdrIngestionService {
         nextPage: currentPage,
         error: message,
       };
-      this.lastRun = result;
+      this.checkpoint(result);
       this.logger.error('ndr_ingestion_failed', {
         lastPageCompleted,
         nextPage: currentPage,
@@ -196,7 +228,7 @@ export class NdrIngestionService {
     }
   }
 
-  public persistPage(events: NdrEvent[], source: 'poll' | 'eval' = 'poll'): {
+  public persistPage(events: NdrEvent[], source: 'poll' | 'eval' = 'poll',automate=false): {
     insertedCount: number;
     updatedCount: number;
     timelineEventsCreated: number;
@@ -263,11 +295,11 @@ export class NdrIngestionService {
             event.attempted_at,
             event.payment_mode,
             event.cod_amount,
-            event.customer.name,
+            seal(this.db,'name:'+this.tenantId+':'+event.awb,event.customer.name),
             event.customer.phone,
             event.customer.preferred_language,
-            event.address.line1,
-            event.address.landmark ?? null,
+            seal(this.db,'street:'+this.tenantId+':'+event.awb,event.address.line1),
+            event.address.landmark?seal(this.db,'landmark:'+this.tenantId+':'+event.awb,event.address.landmark):null,
             event.address.city,
             event.address.pincode,
             JSON.stringify(event.items),
@@ -294,14 +326,15 @@ export class NdrIngestionService {
             now,
           );
           timelineEventsCreated += 1;
+          if(automate&&source==='poll')this.options.outreach?.enqueue(ndrShipmentId,this.tenantId);
         } else {
           updateNdr.run(
             event.courier_remark ?? null,
             event.attempt_no,
             event.payment_mode,
             event.cod_amount,
-            event.address.line1,
-            event.address.landmark ?? null,
+            seal(this.db,'street:'+this.tenantId+':'+event.awb,event.address.line1),
+            event.address.landmark?seal(this.db,'landmark:'+this.tenantId+':'+event.awb,event.address.landmark):null,
             event.address.city,
             event.address.pincode,
             JSON.stringify(event.items),

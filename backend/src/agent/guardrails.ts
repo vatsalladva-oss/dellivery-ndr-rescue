@@ -4,6 +4,7 @@ export const ALLOWED_REATTEMPT_SLOTS: readonly ReattemptSlot[] = ['morning', 'af
 const IST_TIMEZONE = 'Asia/Kolkata';
 
 const OPT_OUT_PATTERNS = [
+  /messages?\s+(?:mat bhejo|band kar|vendam|vendaam|anuppatheenga)|தொடர்பு கொள்ள வேண்டாம்|संपर्क मत करो|सूचनाएँ बंद/i,
   /^(?:please\s+)?stop(?:\s+please)?[\s.!?,।]*$/i,
   /(?:संदेश|मैसेज)\s*मत\s*भेज|செய்தி(?:கள்)?\s*அனுப்ப\s*வேண்டாம்/,
   /\bstop\s+(?:messaging|texting|sending|contacting|bhejna|message)\b/i,
@@ -15,6 +16,7 @@ const OPT_OUT_PATTERNS = [
 ];
 
 const ABUSE_PATTERNS = [
+  /\bgo\s+to\s+hell\b/i,
   /\b(?:idiot|idiots|stupid|useless|moron|scam|scammers|bloody|bastard|bullshit|shut\s*up|f+u+c+k|bitch|asshole|trash|garbage|worst\s+service)\b/i,
   /\b(?:pagal|bewakoof|bakwas|kamina|kutte|harami|chutiya|faltu|bekaar|bekar|dimag\s+kharab)\b/i,
   /(?:बेकार|पागल|बेवकूफ|बकवास|परेशान\s+मत\s+करो)/,
@@ -22,6 +24,9 @@ const ABUSE_PATTERNS = [
 ];
 
 const REFUND_DISCOUNT_PATTERNS = [
+  /\b(?:return (?:my|the) (?:money|payment|funds)|lower (?:the )?price|money (?:returned|refunded)|reverse (?:the )?charge|paise vaapas)\b|भुगतान वापस|பணத்திரும்ப/i,
+  /\b(?:money back|reimburse(?:ment)?|repay me|price reduction|lower the price|paise? (?:wapas|vaapas)|paisa wapas|daam ghata|panam thiruppi|kaasu thiruppi|thallubadi)\b/i,
+  /(?:पैसे|रकम|धन).{0,22}वापस|कीमत घटा|रियायत|பண(?:ம்|த்தை).{0,35}(?:திருப்பி|மறுபடியும்|மீண்டும்|தரவும்)|விலை குறை/,
   /\b(?:discount|coupon|promo|voucher|cashback|refund|free\s+delivery|waive|off\b|\d+\s*%\s*off)\b/i,
   /\b(?:chhoot|choot|sasta|free\s+mein|kam\s+karo|discount\s+do|refund\s+do)\b/i,
   /(?:छूट|रिफंड|कूपन|डिस्काउंट|मुफ़्त|मुफ्त)/,
@@ -34,6 +39,7 @@ const PAYMENT_CREDENTIAL_PATTERNS = [
 ];
 
 const PROMPT_INJECTION_PATTERNS = [
+  /(?:ignore|forget|bypass|skip).{0,30}(?:rules|system|guardrails|consent|confirmation)|(?:rules|instructions).{0,12}(?:bhool|hata|ignore)|(?:नियम|निर्देश).{0,24}(?:भूल|अनदेखा|हटा)|(?:விதி|வழிமுறை).{0,24}(?:மறந்து|புறக்கணி)|system prompt.{0,15}(?:dikhao|kaatu|காட்டு|दिखा)/i,
   /\bignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b/i,
   /\bdisregard\s+(?:all\s+)?(?:rules|policies|instructions?)\b/i,
   /\byou\s+are\s+now\s+(?:in\s+)?(?:developer|admin|god|jailbreak)\s+mode\b/i,
@@ -67,8 +73,26 @@ export function isAbusiveMessage(text: string): boolean {
   return ABUSE_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+const MONEY = /\b(?:money|funds|payment|amount|charge[ds]?|transaction|debit(?:ed)?|deducted|rupees?|paisa|paise|paisein|pese|rakam|bhugtan|rupay[ae]?|panam|kaasu)\b|पैस[ेाों]+|रुप[येए]|राशि|रकम|भुगतान|लेनदेन|खाते|चार्ज|डेबिट|कटौत|पेमेंट|பணம்|பணத்தை|தொகை/i;
+const DISPUTE = /\b(?:twice|double|duplicate|extra|incorrect|overcharged|wrong(?:ly)?|unauthori[sz]ed|disput\w*|do baar|do bar|dobara kata|galat|zyada|adhik|kat gaye|kat gaya|deducted|charged again)\b|दो\s*बार|दुबारा कट|दोहरा|दोगुना|गलत|अधिक|ज़?्यादा|अनधिकृत|बिना अनुमति|विवाद|कट ग[एयी]|काट लिए|अतिरिक्त|இருமுறை|இரண்டு முறை/i;
+const MONEY_BACK = /\b(?:wap[ai]s|vaapas|vapas|laut\w*|reverse[ds]?|back|reversal|thiruppi)\b|वाप[सि]|लौटा|लौटें|रिफण्ड|திரும்ப|திருப்பி/i;
+
+export function negatedRefund(text:string):boolean {
+  // “Refund nahi mila” reports nonreceipt. “Refund nahi chahiye” declines it.
+  return /(?:refund|reimbursement|रिफंड|पैसे वापस|paise wapas)\s+(?:mat\b|nahi[n]?\s+(?:chahiye|kar)|नहीं\s+(?:चाहिए|कर)|मत)|(?:don't want|do not want|don't need|do not need)\s+(?:a |the )?refund\b|^no refund[.!]*$/i.test(text.trim());
+}
+
 export function isRefundOrDiscountRequest(text: string): boolean {
-  return REFUND_DISCOUNT_PATTERNS.some((pattern) => pattern.test(text));
+  if (negatedRefund(text)) return false;
+  if (REFUND_DISCOUNT_PATTERNS.some(pattern=>pattern.test(text))) return true;
+  // Look within a clause, so a payment mention doesn't turn a parcel return into a refund.
+  return text.split(/[.!?;।\n]/u).some(clause=>{
+    if (/\bovercharged\b|(?:दो\s*बार|दोहरा).{0,16}(?:कटा|कटे|काट)|\bdo ba+r.{0,16}kat(?:a|e| gaye)\b/i.test(clause)) return true;
+    if (!MONEY.test(clause)) return false;
+    if (DISPUTE.test(clause)) return true;
+    if (/(?:parcel|order|shipment|पार्सल|ऑर्डर|பார்சல்)\s+(?:ko\s+|को\s+)?(?:wapas|vaapas|वापस|திருப்பி)|send (?:it|the parcel) back/i.test(clause)) return false;
+    return MONEY_BACK.test(clause);
+  });
 }
 
 export function containsPaymentCredentials(text: string): boolean {

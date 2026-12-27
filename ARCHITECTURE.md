@@ -1,5 +1,10 @@
 # Architecture
 
+## Phase 10.2 pilot boundary
+
+The [current deployment guide](docs/pilot-security.md) supersedes earlier deployment notes. One Node.js 24 process owns SQLite, the per-credential TMS limiter, operator sessions and conversation locks. Configuration pins the live TMS origin. The evaluator retains UUID bearer capabilities with bounded lifetimes, generic denial, request limits and no new required fields. New sensitive fields can use a separate AES-GCM key. An opt-in startup policy expires terminal message text. The credential vault and persistent Gemini ledger remain separate. Dashboard calculations use a shared filtered NDR selection. The audit view intentionally retains tenant-wide evidence. Confirmed changes do not prove delivery.
+
+
 ## Technology Stack
 
 | Layer | Selection | Rationale |
@@ -43,7 +48,7 @@ All databases open with `journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout
 
 ## Verified TMS Integration Constraints
 
-See [docs/tms-api-spec.md](docs/tms-api-spec.md) for exact schemas verified against the live sandbox:
+See [docs/tms-api-spec.md](docs/tms-api-spec.md) for the sandbox contracts. End-to-end live verification covers scheduling, address correction and RTO only. Prepaid and STOP synchronization remain unverified.
 
 - Auth uses `Authorization: Bearer <key>` (the development key comes from server configuration, evaluator keys use encrypted persistence).
 - `GET /v1/ndr` returns `{ data, page, per_page, total, next_page }`; paginated items may omit `status` (while `?awb=` includes it).
@@ -87,3 +92,40 @@ See [the evaluator API guide](docs/evaluator-api.md) for testing and errors. Bot
 - **State and credentials:** Migration 002 adds workflow state. Migration 003 adds authenticated ciphertext in evaluator_credentials and a chat_sessions binding. The evaluator never uses development credentials. Tenant identity is scoped to one supplied key. Evaluator and simulator turns run on demand without reminder polling.
 - **Concurrency:** A single backend process rejects overlapping turns with 409, except that STOP can interrupt a pending turn. SQLite transactions protect session creation and transitions. Outbound calls run outside database transactions. The service awaits verified outcomes and escalates uncertain actions. At startup interrupted writes go to human review.
 - **Deferred:** React frontend and live evaluation.
+
+
+## Phase 8 operations and simulator
+
+React Router serves dashboard, shipments, inbox, simulator, write-back audit and brand settings. The typed fetch client keeps only an opaque operations session in memory. Vite proxies /api to a selected server. The standalone loopback demo creates synthetic records with the same agent and an in-memory SQLite database. No production dependency is used as a fallback.
+
+The configured backend binds one tenant to the server-side TMS client, agent and SQLite queries. Operator requests cannot select a tenant. POST /api/ops/login checks OPS_PASSWORD and creates a short-lived random X-Ops-Session. GET /api/ops/mode describes the backend. POST /api/ops/logout invalidates the session.
+
+| Authenticated operation | Path relative to /api/ops |
+|---|---|
+| GET | /dashboard, /shipments, /shipments/:id |
+| GET | /conversations, /conversations/:id/messages |
+| POST | /conversations/:id/takeover, /conversations/:id/reply, /conversations/:id/release |
+| GET, POST | /audit, /audit/:id/retry respectively |
+| GET and PUT | /brands |
+
+Shipment details embed the masked customer reference, pending action type, timeline and audit summaries. Lists use 20-row pages. The client polls active message and detail views. Migration 004 adds the supported language list and an activity index. Action and language restrictions are checked before automated action execution. The single-reminder ceiling and STOP rules cannot be disabled.
+
+An operations session on /api/chat/conversations selects the tenant's existing WhatsApp-channel store using shipmentId. Its /:id/messages path processes authorized customer text through RescueAgent. The /:id/reset path clears unconfirmed choices and keeps history. The separate Phase 7 bearer-token and evaluator routes retain their existing contracts. Evaluator data stays outside the operations workspace.
+
+The retry path reloads the latest matching failed or uncertain action, checks policy, opt-out and state, and requires the original audit ID and persisted key. It fails closed when the request hash or ledger entry no longer matches. Takeover suppresses new automation and discards pending proposals. An already dispatched TMS request cannot be recalled. Manual replies are local human_ops records.
+
+See [setup and measurement definitions](README.md).
+
+## Phase 9.1 polling and first contact
+
+Migration 005 adds polling_progress and first_outreach. The configured server starts one immediate open-feed scan when explicitly enabled and shares the ingestion service with manual sync. Startup restores the latest tenant checkpoint for health and rescans page one because the feed can move. Unique tenant/NDR records and transactionally inserted jobs prevent resend. Shutdown stops scheduling and drains the current page before closing SQLite. Run one process per database and coordinate the shared 30/minute key budget.
+
+Automatic first outreach applies to new eligible open COD records on sync. The first greeting uses the existing reason and language templates. Brand restrictions, a persistent opt-out, invalid phone, existing conversation, or active matching AWB can block it. The creation transaction stores a message and unique queue entry with a deadline measured from attempted_at, capped at 30 minutes. Dispatch rechecks eligibility and processes up to 100 jobs per pass. The server drains after each open page and on 30-second timer ticks. Failed sends retry at 30, 60, 120 and 240 seconds, then escalate. The reminder clock starts after the simulated send. Takeover and STOP cancel queued work. A delayed feed or outage can miss the SLA. The deadline measures local simulation only.
+
+The adapter accepts message ID and text with no destination. Created, queued, simulated sent, canceled and failed states are distinguishable. Real sent_at and confirmed_receipt_at remain null. GET /api/ops/polling reports aggregate health. No setting enables real WhatsApp. The opt-out insert is unique per tenant and normalized phone. Only the inserting transaction records the localized acknowledgment. Later requests cannot recreate it. A network loss can still prevent the customer from seeing an already committed acknowledgment.
+
+## Phase 9 verification boundary
+
+The separate backend/scripts/evaluate.ts process creates Express through createApp and calls evaluator HTTP routes via Supertest. Each row gets a new in-memory database. The offline transport and fixed IST date isolate external state. Evaluator timers stay disabled. Empty scripts exercise a separate WhatsApp-channel scheduler using the same synthetic event. Gold expectations remain outside the agent. Only category counts, timing, a file digest and sanitized failure indices are reported.
+
+Live operation is single-case, restricted to a nominated disposable sandbox shipment and separate from the synthetic one-call provider probe. See [method and controls](docs/evaluation.md) and [outstanding integration gaps](docs/requirements-checklist.md).

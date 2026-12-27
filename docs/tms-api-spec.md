@@ -1,16 +1,19 @@
 # Mock TMS API Specification
 
-**Base URL:** `https://d2fx6o52qv8n2b.cloudfront.net`  
-**Docs checked:** `GET /` and `GET /docs` (byte-for-byte identical, `text/plain; charset=utf-8`, 1,034 bytes) on `2026-12-23` (UTC `Wed, 23 Dec 2026 17:33:55 GMT`).  
-**Verification method:**  
-1. Unauthenticated read-only `GET` requests (`/`, `/docs`, `/health`, and protected-route `401` checks).  
-2. One isolated sandbox tenant created via `POST /v1/sandbox/tenants` (API key saved solely to gitignored local `backend/.env`; never printed or committed).  
-3. Authenticated read-only `GET` verification against `/v1/ndr`, `/v1/shipments/{awb}`, and `/v1/pincodes/{pincode}`.  
-**No shipment write operations (`reattempt`, `address`, `payment-mode`, `rto`, `opt-out`), webhook registrations, or `POST /v1/sandbox/ndr` calls were executed.**
+> Historical endpoint notes describe response shapes. The [end-to-end evidence](phase98.md) covers only reattempt, address and RTO. Prepaid and STOP synchronization lack live evaluator verification. Notification suppression is unknown.
+
+**Base URL:** `https://d2fx6o52qv8n2b.cloudfront.net`
+**Docs checked:** `GET /` and `GET /docs` (byte-for-byte identical, `text/plain; charset=utf-8`, 1,034 bytes) on `2026-12-23` (UTC `Wed, 23 Dec 2026 17:33:55 GMT`).
+**Verification method:**
+1. Unauthenticated read-only `GET` requests (`/`, `/docs`, `/health`, and protected-route `401` checks).
+2. One isolated sandbox tenant created via `POST /v1/sandbox/tenants` (API key saved solely to gitignored local `backend/.env`; never printed or committed).
+3. Authenticated read-only `GET` verification against `/v1/ndr`, `/v1/shipments/{awb}`, and `/v1/pincodes/{pincode}`.
+4. Controlled live write & `Idempotency-Key` replay verification using **disposable shipments created via `POST /v1/sandbox/ndr`** (none of the 2,000 seeded shipments were modified).
+**Webhook registration (`POST /v1/webhooks`) was not executed.**
 
 > [!NOTE]
-> No public OpenAPI/Swagger specification was found: `GET /openapi.json`, `/openapi.yaml`, `/swagger.json`, `/v1`, `/v1/docs`, `/v1/openapi.json`, and `/v1/health` all returned `401` (`UNAUTHORIZED`).  
-> Any detail not explicitly present in the live documentation text, observed responses, or supplied fixture files is marked **Not verified** below.  
+> No public OpenAPI/Swagger specification was found: `GET /openapi.json`, `/openapi.yaml`, `/swagger.json`, `/v1`, `/v1/docs`, `/v1/openapi.json`, and `/v1/health` all returned `401` (`UNAUTHORIZED`).
+> Any detail not explicitly present in the live documentation text, observed responses, or supplied fixture files is marked **Not verified** below.
 > All API keys and customer PII (`customer.name`, `customer.phone`, `address.line1`) are redacted in examples below.
 
 ---
@@ -57,15 +60,15 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
 | `GET` | `/docs` | No | Alias of `/` plain-text API documentation | None | Verified (identical to `GET /`) |
 | `GET` | `/health` | No | Service health check | None | Verified (`200`, `application/json`: `{"ok":true}`) |
 | `POST` | `/v1/sandbox/tenants` | No (key issuance endpoint) | Create sandbox tenant & obtain API key | `{"name"}` | Verified (`201`, see Section 3.1) |
-| `POST` | `/v1/sandbox/ndr` | Assumed Yes (**Not verified**) | Create a fresh NDR for testing | `{"reason_code","language","customer_name"}` | **Not verified** |
+| `POST` | `/v1/sandbox/ndr` | Yes | Create a fresh NDR for testing | `{"reason_code","language","customer_name"}` | Verified (`201`, NDR object schema) |
 | `GET` | `/v1/ndr` | Yes | List NDR events (paginated) or filter by AWB | Query: `status=open\|closed`, `page=1`, `per_page=50`, optional `awb=<awb>` | Verified (`200`, see Sections 3.1 & 4) |
 | `GET` | `/v1/shipments/{awb}` | Yes | Fetch shipment, status, and timeline | Path param: `awb` | Verified (`200` and `404`, see Section 3.1) |
 | `GET` | `/v1/pincodes/{pincode}` | Yes | Check pincode serviceability | Path param: `pincode` | Verified (`200` for valid, invalid, and unserviceable; see Sections 3.1 & 5) |
-| `POST` | `/v1/shipments/{awb}/reattempt` | Yes | Schedule a delivery re-attempt | `{"date":"YYYY-MM-DD","slot":"morning\|afternoon\|evening","note"}` | **Not verified** |
-| `POST` | `/v1/shipments/{awb}/address` | Yes | Update delivery address | `{"line1","landmark","city","pincode"}` | **Not verified** |
-| `POST` | `/v1/shipments/{awb}/payment-mode` | Yes | Convert payment mode to prepaid | `{"mode":"prepaid"}` | **Not verified** |
-| `POST` | `/v1/shipments/{awb}/rto` | Yes | Mark shipment for Return to Origin (RTO) | `{"reason"}` | **Not verified** |
-| `POST` | `/v1/shipments/{awb}/opt-out` | Yes | Record customer messaging opt-out | `{}` | **Not verified** |
+| `POST` | `/v1/shipments/{awb}/reattempt` | Yes | Schedule a delivery re-attempt | `{"date":"YYYY-MM-DD","slot":"morning\|afternoon\|evening","note"}` | Verified (`200`, see Section 3.2) |
+| `POST` | `/v1/shipments/{awb}/address` | Yes | Update delivery address | `{"line1","landmark","city","pincode"}` | Verified (`200`, see Section 3.2) |
+| `POST` | `/v1/shipments/{awb}/payment-mode` | Yes | Convert payment mode to prepaid | `{"mode":"prepaid"}` | Schema only, live workflow unverified |
+| `POST` | `/v1/shipments/{awb}/rto` | Yes | Mark shipment for Return to Origin (RTO) | `{"reason"}` | Verified (`200`, see Section 3.2) |
+| `POST` | `/v1/shipments/{awb}/opt-out` | Yes | Record customer messaging opt-out | `{}` | Schema only, live workflow unverified |
 | `POST` | `/v1/webhooks` | Yes | Register webhook URL for `ndr.created` events | `{"url"}` | **Not verified** |
 
 ---
@@ -222,58 +225,37 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
     {"pincode":"999999","valid":true,"serviceable":false}
     ```
 
-### 3.2 Documented Write Request Shapes (Responses **Not verified**)
+### 3.2 Verified Write Responses & Post-Write Shipment States (Disposable Sandbox Shipments)
 
-> Exact field types, optional vs. required rules, validation constraints, and response JSON bodies are **Not verified** because no shipment/webhook write operations were executed.
+Expected successful shipment writes use the following common response envelope (redacted).
 
-- **`POST /v1/shipments/{awb}/reattempt`**
-  ```json
-  {
-    "date": "YYYY-MM-DD",
-    "slot": "morning|afternoon|evening",
-    "note": "<string>"
-  }
-  ```
-  - Business constraint from docs: re-attempt dates must be **today to 3 days ahead (IST)**, **not Sunday**.
-- **`POST /v1/shipments/{awb}/address`**
-  ```json
-  {
-    "line1": "<string>",
-    "landmark": "<string>",
-    "city": "<string>",
-    "pincode": "<string>"
-  }
-  ```
-- **`POST /v1/shipments/{awb}/payment-mode`**
-  ```json
-  {
-    "mode": "prepaid"
-  }
-  ```
-- **`POST /v1/shipments/{awb}/rto`**
-  ```json
-  {
-    "reason": "<string>"
-  }
-  ```
-- **`POST /v1/shipments/{awb}/opt-out`**
-  ```json
-  {}
-  ```
-- **`POST /v1/webhooks`**
-  ```json
-  {
-    "url": "<string>"
-  }
-  ```
-- **`POST /v1/sandbox/ndr`**
-  ```json
-  {
-    "reason_code": "<string>",
-    "language": "<string>",
-    "customer_name": "<string>"
-  }
-  ```
+```json
+{
+  "awb": "DLVS<DISPOSABLE>",
+  "status": "NDR | REATTEMPT_SCHEDULED | RTO_CONFIRMED",
+  "next_attempt": null | { "date": "YYYY-MM-DD", "slot": "morning|afternoon|evening" },
+  "address": {
+    "line1": "<REDACTED_ADDRESS>",
+    "landmark": "<REDACTED_LANDMARK (present after address update)>",
+    "city": "Mumbai",
+    "pincode": "400013"
+  },
+  "payment_mode": "COD | PREPAID_PENDING",
+  "payment_link": null | "https://pay.dellivery.example/<AWB>",
+  "opted_out": false | true
+}
+```
+
+| Endpoint | Request Sent | Verified Write Response Changes | Verified `GET /v1/shipments/{awb}` Timeline Event |
+|---|---|---|---|
+| `POST /v1/shipments/{awb}/reattempt` | `{"date":"2026-12-25","slot":"evening","note":"Sandbox phase 5 test"}` | `status: "REATTEMPT_SCHEDULED"`, `next_attempt: {"date":"2026-12-25","slot":"evening"}`, `payment_link: null` | `event: "REATTEMPT_SCHEDULED"`, `detail: "2026-12-25 evening: Sandbox phase 5 test"` |
+| `POST /v1/shipments/{awb}/address` | `{"line1":"<REDACTED>","landmark":"<REDACTED>","city":"Mumbai","pincode":"400021"}` | `status: "NDR"` (unchanged), updated `address` with `landmark` and `pincode: "400021"` | `event: "ADDRESS_UPDATED"`, `detail: "<line1>, 400021"` |
+| `POST /v1/shipments/{awb}/payment-mode` | `{"mode":"prepaid"}` | `status: "NDR"`, `payment_mode: "PREPAID_PENDING"`, `payment_link: "https://pay.dellivery.example/<AWB>"` | `event: "PAYMENT_LINK_SENT"`, `detail: "https://pay.dellivery.example/<AWB>"` *(top-level `payment_link` also added on `GET /v1/shipments/{awb}`)* |
+| `POST /v1/shipments/{awb}/rto` | `{"reason":"Customer refused order"}` | `status: "RTO_CONFIRMED"` | `event: "RTO_CONFIRMED"`, `detail: "Customer refused order"` |
+| `POST /v1/shipments/{awb}/opt-out` | `{}` | `status: "NDR"`, `opted_out: true` | `event: "CUSTOMER_OPTED_OUT"`, `detail: ""` |
+
+- **`POST /v1/sandbox/ndr`** (`201 Created`, `application/json`): returns a single NDR object (`ndr_id`, `awb`, `brand`, `reason_code`, `courier_remark`, `attempt_no`, `attempted_at`, `payment_mode`, `cod_amount`, `customer`, `address`, `items`) with disposable prefix `NDRSB...` / `DLVS...`.
+- **`POST /v1/webhooks`**: **Not verified** (not called).
 
 ---
 
@@ -289,7 +271,7 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
   - `GET /v1/ndr?status=closed&page=1&per_page=50` → `200`, `data.length = 0`, `page = 1`, `per_page = 50`, `total = 0`, `next_page = null`
   - `GET /v1/ndr` (no query params) → `200`, `data.length = 50`, `page = 1`, `per_page = 50`, `total = 2000`, `next_page = 2` (defaults to `status=open`, `page=1`, `per_page=50`)
   - `GET /v1/ndr?awb={awb}` → `200`, `data.length = 1`, `page = 1`, `per_page = 1`, `total = 1`, `next_page = null` (includes `"status": "open"` on item)
-- **Confirmed from [kickoff_transcript.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/kickoff_transcript.md):** polling is required even when webhooks are registered because webhooks drop events.
+- **Confirmed from [kickoff_transcript.md](../fixtures/kickoff_transcript.md):** polling is required even when webhooks are registered because webhooks drop events.
 - **Still not verified:**
   - Maximum allowed `per_page` value
   - Sort order guarantee when new NDRs are created during polling
@@ -301,7 +283,7 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
 ## 5. Pincode Serviceability Validation — Verified
 
 - **Endpoint:** `GET /v1/pincodes/{pincode}`
-- **Operational guidance ([kickoff_transcript.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/kickoff_transcript.md)):** Check this endpoint **before** calling `POST /v1/shipments/{awb}/address`; TMS rejects unserviceable pincodes.
+- **Operational guidance ([kickoff_transcript.md](../fixtures/kickoff_transcript.md)):** Check this endpoint **before** calling `POST /v1/shipments/{awb}/address`; TMS rejects unserviceable pincodes.
 - **Critical implementation finding:** Invalid and unserviceable pincodes both return **HTTP `200`**, NOT `400`/`404`. Integration code **must** check `response.valid === true && response.serviceable === true`.
   - `400013` → `200` `{"pincode":"400013","valid":true,"serviceable":true}`
   - `40002` → `200` `{"pincode":"40002","valid":false,"serviceable":false}`
@@ -314,7 +296,7 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
 
 - **Registration endpoint:** `POST /v1/webhooks` with `{"url"}`
 - **Documented event type:** `ndr.created`
-- **Operational guidance ([kickoff_transcript.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/kickoff_transcript.md)):** Webhooks drop events sometimes; **always poll `GET /v1/ndr` as well**.
+- **Operational guidance ([kickoff_transcript.md](../fixtures/kickoff_transcript.md)):** Webhooks drop events sometimes; **always poll `GET /v1/ndr` as well**.
 - **Not verified:**
   - Registration response schema (e.g., webhook ID, signing secret)
   - Exact webhook delivery HTTP payload schema and headers
@@ -347,30 +329,24 @@ Writes accept an Idempotency-Key header. Re-attempt dates: today to 3 days ahead
 
 ---
 
-## 8. `Idempotency-Key` Behaviour
+## 8. `Idempotency-Key` Behaviour — Partially Verified
 
 - **Verified in live docs:** "Writes accept an `Idempotency-Key` header."
-- **Confirmed in [kickoff_transcript.md](file:///c:/Users/vatsa/Desktop/project/dellivery-ndr-rescue/fixtures/kickoff_transcript.md):** "If you send an Idempotency-Key header we dedupe on our side. If you don't, we don't."
-- **Not verified:**
-  - Whether duplicate requests with the same `Idempotency-Key` return the original cached `2xx` response body/status, a `409`, or an `idempotent_replay` flag
+- **Verified against live disposable shipment (`POST /v1/shipments/{awb}/reattempt`):**
+  - First call returned **`200 OK`**, `content-type: application/json`, no `idempotent-replay` header.
+  - Exact replay with the same `Idempotency-Key` and identical payload returned **`200 OK`**, the **exact same JSON body**, and header **`idempotent-replay: true`**.
+  - `GET /v1/shipments/{awb}` timeline contained **only one** `REATTEMPT_SCHEDULED` entry (no duplicate booking).
+- **Still not verified:**
   - Scope of the key (per-tenant vs. per-tenant + endpoint + AWB)
   - Behavior if the same `Idempotency-Key` is reused with a different request body
   - TTL / retention window for idempotency keys
-  - Whether `POST /v1/shipments/{awb}/opt-out` and `POST /v1/webhooks` also honor `Idempotency-Key`
-  - Whether an idempotency key is cached only on success or also on `5xx` / `4xx` responses
+  - Whether an idempotency key is cached only on `2xx` or also on `4xx` / `5xx` responses
 
 ---
 
-## 9. Remaining Unverified Details (Write & Webhook Operations)
+## 9. Remaining Unverified Details
 
-1. **Write response schemas & side effects:** What do `/reattempt`, `/address`, `/payment-mode`, `/rto`, and `/opt-out` return on success and validation failure?
-   - Does `/payment-mode` return a payment link URL synchronously?
-   - Are `note` (on `/reattempt`), `landmark` (on `/address`), and `reason` (on `/rto`) optional or required?
-   - How does `GET /v1/shipments/{awb}` update `status`, `next_attempt`, `opted_out`, `address`, `payment_mode`, and `timeline` after each write?
-   - What happens when writing to an already closed, opted-out, or RTO'd shipment?
-   - Does `/reattempt` enforce date range (today to +3 days IST, no Sunday) server-side, and what `4xx` code/body is returned on rejection?
-   - Does `/address` enforce pincode `valid && serviceable` and/or city-pincode matching?
-2. **Duplicate `Idempotency-Key` response:** What HTTP status and body are returned on replay, and is reusing the same key after a timeout/`5xx` safe?
-3. **Webhook contract:** What does `POST /v1/webhooks` return, is there a signing secret/header, what does an `ndr.created` payload look like, and are there list/delete endpoints?
-4. **`429` & `5xx` behavior:** Exact `Retry-After` format and error envelope on `429`/`400`/`422`/`5xx`.
-5. **Test NDR creation:** Does `POST /v1/sandbox/ndr` require `Authorization: Bearer <key>`, and what are the allowed values for `reason_code` and `language`?
+1. **Webhook contract:** `POST /v1/webhooks` registration response, signing secret/HMAC header, `ndr.created` payload schema, delivery retry behavior, and list/delete endpoints.
+2. **Error & validation bodies:** Exact `Retry-After` format on `429`, and exact `4xx`/`422`/`5xx` error envelopes on invalid re-attempt dates (e.g., Sunday or >3 days ahead), unserviceable address updates, or writes to already RTO'd/opted-out shipments.
+3. **Idempotency edge cases:** Key TTL, scoping across endpoints, and mismatched-payload replay status code.
+4. **Pagination edge cases:** Maximum `per_page`, sort stability when new NDRs arrive mid-poll, `?awb=<unknown>` response, and `status=closed` item fields.

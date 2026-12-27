@@ -209,10 +209,10 @@ export function buildEscalationReply(lang: SupportedLanguage, reason: 'human' | 
 
 export function buildClarificationReply(lang: SupportedLanguage): string {
   return pick(lang, {
-    en: 'I can help you reschedule delivery (today to 3 days, no Sundays), update your address, switch COD to prepaid, or confirm a return. How would you like to proceed?',
-    hi: 'मैं डिलीवरी का समय बदलने, पता अपडेट करने, ऑनलाइन भुगतान या रिटर्न में मदद कर सकता हूँ। आप क्या चुनना चाहेंगे?',
-    hinglish: 'Main delivery reschedule, address update, online payment ya return mein help kar sakta hoon. Aap kaise proceed karna chahenge?',
-    ta: 'டெலிவரி நேரம் மாற்றம், முகவரி புதுப்பிப்பு, ஆன்லைன் கட்டணம் அல்லது ஆர்டர் திரும்ப அனுப்புதலுக்கு உதவ முடியும். எப்படி தொடரலாம்?',
+    en: 'What would you like me to do about this delivery?',
+    hi: 'इस डिलीवरी के बारे में आपको किस तरह की मदद चाहिए?',
+    hinglish: 'Is delivery ke liye aapko kis tarah ki madad chahiye?',
+    ta: 'இந்த டெலிவரி தொடர்பாக உங்களுக்கு என்ன உதவி வேண்டும்?',
   });
 }
 

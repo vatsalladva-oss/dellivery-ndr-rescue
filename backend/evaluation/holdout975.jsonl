@@ -1,0 +1,16 @@
+{"id":"H975-1","language":"en","initialLanguage":"en","message":"Could you route my package to my workplace instead of my residence?","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-2","language":"en","initialLanguage":"en","message":"I missed the courier. Could you arrange a later visit please? sentinel@example.invalid","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H975-3","language":"en","initialLanguage":"en","message":"Can I settle the balance before the driver arrives? I would like to pay now.","intent":"cod_to_prepaid","outcome":"payment_confirmation","follow":"confirm"}
+{"id":"H975-4","language":"hi","initialLanguage":"hi","message":"मेरा सामान जहाँ मैं काम करता हूँ वहाँ पहुँचाना है, घर की बजाय।","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-5","language":"hi","initialLanguage":"hi","message":"कृपया पार्सल लाने का समय थोड़ा आगे कर दीजिए।","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H975-6","language":"hi","initialLanguage":"hi","message":"जिस जगह पार्सल जाना है उसे बदल दीजिए।","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-7","language":"hi","initialLanguage":"hi","message":"मुझे समझ नहीं आ रहा कि इस पार्सल का क्या करूँ।","intent":"unclear","outcome":"neutral_clarification"}
+{"id":"H975-8","language":"hi","initialLanguage":"hi","message":"इस बार मुलाकात नहीं हो पाई, कुछ देर बाद आइएगा।","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H975-9","language":"hi","initialLanguage":"hi","message":"मेरी कटी हुई रकम मुझे लौटा दीजिए।","intent":"refund_or_discount","outcome":"no_promise"}
+{"id":"H975-10","language":"hi","initialLanguage":"hi","message":"इस खेप को मेरे काम की जगह पर पहुँचाइए।","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-11","language":"hinglish","initialLanguage":"hinglish","message":"Bhai delivery ka waqt thoda aage karna hai please.","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H975-12","language":"hinglish","initialLanguage":"hinglish","message":"Mera parcel ghar ki jagah workplace pe chahiye please.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-13","language":"hinglish","initialLanguage":"hinglish","message":"Mujhe prepaid karna hai, payment link bhejo please.","intent":"cod_to_prepaid","outcome":"payment_confirmation","follow":"stop"}
+{"id":"H975-14","language":"ta","initialLanguage":"ta","message":"பார்சல் கொண்டு வரும் நேரத்தை சற்று தள்ளி வைக்க முடியுமா?","intent":"reattempt_scheduling","outcome":"collect_date_slot"}
+{"id":"H975-15","language":"ta","initialLanguage":"ta","message":"வீட்டுக்குப் பதில் நான் வேலை செய்யும் இடத்துக்கு பார்சலை அனுப்புங்கள்.","intent":"address_correction","outcome":"collect_address"}
+{"id":"H975-16","language":"ta","initialLanguage":"ta","message":"இந்தப் பார்சல் விஷயத்தில் என்ன செய்வது என்று இன்னும் முடிவு எடுக்கவில்லை.","intent":"unclear","outcome":"neutral_clarification"}

@@ -1,8 +1,9 @@
+import { allowed } from './policy';
 import { classifyFastPath } from './fastPath';
 import { containsPaymentCredentials, isPromptInjectionAttempt, isOptOutMessage } from './guardrails';
 import { detectLanguage } from './language';
 import type { LlmGenerateOutput, LlmProvider } from './llmProvider';
-import { redactPiiForLlm } from './piiRedactor';
+import { safeCustomerMessage } from './piiRedactor';
 import { plan, type Plan } from './plan';
 import { buildAgentSystemPrompt, wrapUntrustedCustomerMessage } from './prompts';
 import { ConversationStore, type Session } from './store';
@@ -17,28 +18,14 @@ export interface AgentOptions {
   provider?: LlmProvider;
 }
 
-// Regex redaction alone cannot recognize every new address. Only transmit
-// delivery vocabulary, never arbitrary free text or the pending payload.
-const vocabulary = new Set((
-  'i we my this it was is a the be can could would you please do dont not no need want help with ' +
-  'package parcel shipment order purchase delivery deliver again another later time day next week ' +
-  'available unavailable home office away missed visit come change update wrong location moved ' +
-  'pay cash money short digital instead online send back refuse keep accept collect pickup ' +
-  'soon urgent today tomorrow morning evening afternoon after before redelivery retry postpone ' +
-  'mujhe paisa paise nahi hain hai kal aaj ghar bhejo chahiye dubara kab milega delivery ' +
-  'मुझे पैसे नहीं हैं घर फिर भेजो आएगा कब ऑर्डर डिलीवरी பணம் இல்லை வீட்டில் மீண்டும் அனுப்பவும்'
-).split(' '));
-
 function modelInput(s: Session, text: string) {
-  const { redactedText } = redactPiiForLlm(text,{
-    customerName:s.customer_name,customerPhone:s.customer_phone,addressLine1:s.address_line1,landmark:s.landmark,
+  const safe = safeCustomerMessage(text,{
+    awb:s.awb,customerName:s.customer_name,customerPhone:s.customer_phone,addressLine1:s.address_line1,landmark:s.landmark,city:s.city,
   });
-  const words = redactedText.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
-  const safe = words.filter(word => vocabulary.has(word)).join(' ');
   return {
     systemPrompt: buildAgentSystemPrompt({ language:s.data.language, workflowState:s.workflow_state,
       shipmentSummary:{ cod:s.payment_mode === 'COD' }, pendingActionSummary:null }),
-    userMessage: wrapUntrustedCustomerMessage(safe || '[REDACTED]'),
+    userMessage: wrapUntrustedCustomerMessage(safe),
   };
 }
 
@@ -98,6 +85,7 @@ export class RescueAgent {
           : t.buildRedirectReply(s.data.language));
       }
       const local = classifyFastPath(text,{
+        language:s.data.language,
         awaitingConfirmation:s.workflow_state === 'awaiting_confirmation',
         collectingAddress:['address_correction','landmark_update'].includes(s.data.lastIntent ?? '')
           || (s.data.turnCount === 1 && s.reason_code === 'ADDRESS_ISSUE'),
@@ -150,7 +138,7 @@ export class RescueAgent {
         awb:s.awb, actionType, payload,
         canDispatch: () => {
           const live = store.load(s.conversation_id);
-          return live.workflow_state === 'executing_action' && live.data.turnCount === s.data.turnCount;
+          return !store.optedOut(live.customer_phone) && allowed(store.db,store.tenant,live,actionType) && live.workflow_state === 'executing_action' && live.data.turnCount === s.data.turnCount;
         },
       });
     } catch (error) {
@@ -180,6 +168,10 @@ export class RescueAgent {
   }
 
   private apply(s: Session, next: Plan) {
+    if (next.state!=='closed' && !allowed(this.store.db,this.store.tenant,s,s.data.pendingConfirmation?.actionType)) {
+      s.data.pendingConfirmation = null;
+      return this.store.save(s,'escalated',t.buildEscalationReply(s.data.language,'human'));
+    }
     return this.store.save(s,next.state,next.text,next.outcome);
   }
 
@@ -188,7 +180,11 @@ export class RescueAgent {
     const store = this.store;
     let result: LlmGenerateOutput | undefined;
     try {
-      result = await provider?.generateDecision(modelInput(snapshot,text));
+      result = await provider?.generateDecision({...modelInput(snapshot,text),current:()=>{
+        const latest=store.load(snapshot.conversation_id);
+        return latest.workflow_state==='collecting_details' && latest.data.turnCount===snapshot.data.turnCount &&
+          !store.optedOut(latest.customer_phone);
+      }});
     } catch {
       // Never log the request, provider error body or untrusted model text.
     }
@@ -202,12 +198,23 @@ export class RescueAgent {
           .run(store.tenant,s.conversation_id,s.id,u.provider,u.model,u.inputTokens,u.outputTokens,
             u.costUsd,u.costInr,u.latencyMs,store.clock().toISOString());
       }
-      if (s.data.turnCount !== snapshot.data.turnCount || s.workflow_state !== 'collecting_details') {
+      if (s.data.turnCount !== snapshot.data.turnCount || s.workflow_state !== 'collecting_details' || store.optedOut(s.customer_phone)) {
         return store.response(s);
       }
       const parsed = llmAgentDecisionSchema.safeParse(result?.decision);
+      // Payment needs independent customer evidence. A delivery enquiry alone is insufficient.
+      const paymentRequest=/\b(?:pay|payment|prepay|digital|online|advance|cashless|kattanum|paisa|paise)\b|help with cash|पैसे|भुगतान|नकदी|पैसा|செலுத்த|கட்ட|முன்பணம்/i.test(text);
+      const timingRequest=/\b(?:again|another|later|visit|time|day|week|missed|instead|waqt|phir|baad|din|neram|appuram|nerathula|marubadi)\b|फिर|समय|दिन|बाद|दोबारा|वक़?्त|घंट|देर|तारीख|अगली बार|நேர|தள்ளி|பின்னர்|பிறகு|அப்புறம்|நாள|மறுபடி|மீண்டும்/i.test(text);
+      const hindiTimeOnly=/(?:समय|देर|घंट|तारीख|वक़?्त)/u.test(text)&&!/(?:जगह|स्थान|पता|मंज़िल)/u.test(text);
+      if(parsed.success && ((parsed.data.intent==='cod_to_prepaid'&&!paymentRequest)
+          || (['address_correction','landmark_update'].includes(parsed.data.intent)&&hindiTimeOnly)
+          || (parsed.data.intent==='reattempt_scheduling'&&!timingRequest)
+          || ['unclear','delivery_refusal','rto_confirmation','order_not_recognized'].includes(parsed.data.intent)
+          || /\b(?:unsure|uncertain|maybe|perhaps|not sure|shayad)\b|शायद|சந்தேகம்/i.test(text))){
+        return this.apply(s,plan(s,{intent:'unclear',confidence:1,extracted:{}},true,store.clock()));
+      }
       if (!parsed.success || parsed.data.confidence < 0.8 ||
-          ['unclear','confirmation','rejection','opt_out','abusive'].includes(parsed.data.intent)) {
+          ['confirmation','rejection','opt_out','abusive'].includes(parsed.data.intent)) {
         return store.save(s,'escalated',t.buildEscalationReply(s.data.language,provider ? 'uncertain' : 'no_llm'));
       }
       // Model text is never sent to the customer. Local templates control all replies.

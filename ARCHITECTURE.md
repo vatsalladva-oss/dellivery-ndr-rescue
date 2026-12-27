@@ -1,5 +1,23 @@
 # Architecture
 
+## Integration diagram
+
+```mermaid
+flowchart LR
+  T[TMS sandbox] -->|Paginated poll| I[Event ingestion]
+  I --> A[Conversation agent]
+  A <--> C[WhatsApp-style chat]
+  A -->|Confirmed action or STOP| W[Idempotent writer]
+  W --> T
+  A <--> D[(SQLite)]
+  W --> D
+  D --> O[Ops console]
+  O -->|Takeover and release| A
+  A -. Redacted fallback .-> G[Optional Gemini]
+```
+
+The hosted demo substitutes a simulated transport and disables live polling and Gemini.
+
 ## Phase 10.2 pilot boundary
 
 The [current deployment guide](docs/pilot-security.md) supersedes earlier deployment notes. One Node.js 24 process owns SQLite, the per-credential TMS limiter, operator sessions and conversation locks. Configuration pins the live TMS origin. The evaluator retains UUID bearer capabilities with bounded lifetimes, generic denial, request limits and no new required fields. New sensitive fields can use a separate AES-GCM key. An opt-in startup policy expires terminal message text. The credential vault and persistent Gemini ledger remain separate. Dashboard calculations use a shared filtered NDR selection. The audit view intentionally retains tenant-wide evidence. Confirmed changes do not prove delivery.

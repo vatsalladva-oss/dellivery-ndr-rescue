@@ -4,7 +4,7 @@
 
 [Open the hosted demo](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app) · [Health](https://dellivery-ndr-rescue-production-5d215ad8.up.railway.app/health) · [Deployment notes](docs/phase104.md)
 
-Private operations login required. Use synthetic data only. The temporary Railway Trial may sleep or expire. The hosted evaluator is closed.
+**Test login** Select **Try reviewer demo** on the login screen. No password is needed. Each visitor gets an isolated 15-minute synthetic workspace. Sign out to discard it. The persistent operator workspace still requires a private password. The temporary Railway Trial can sleep or expire.
 
 When a courier cannot complete a delivery, a non-delivery report (NDR) records the failed attempt. This pilot helps customers choose a next step and gives operators an auditable record of what changed. Its goal is to reduce avoidable returns without making unconfirmed shipment changes.
 
@@ -14,7 +14,7 @@ Use Node.js 24 and npm. See the [pilot runbook](docs/pilot-security.md), [archit
 
 ## What was verified
 
-The [hosted verification](docs/phase104.md) brought the baseline to 445 tests with three additional deployment checks. The evaluator success contract below applies only to an authorized integration. The public demo returns 503 EVALUATOR_CLOSED.
+The [hosted verification](docs/phase104.md) brought the baseline to 445 tests with three additional deployment checks. The evaluator success contract below applies only to an authorized integration. The assignment release adds two cloud flags, both off by default. REVIEWER_DEMO=true enables disposable reviewer sessions. EVAL_ENABLED=true enables the two evaluator POSTs until the end of 31 January 2027 IST. Restart with the flag removed to close them. Only the official mock sandbox can receive evaluator traffic. Real shipment rescheduling, address and RTO sandbox calls require explicit confirmation. Payment-link dispatch and external opt-out are blocked pending notification assurances. STOP suppresses locally. Gemini stays disabled.
 
 - [Offline checks](docs/phase102.md) covered 442 automated tests and 536 conversation cases, with some overlap. In the [independent synthetic evaluation](docs/phase977.md) all 20 conversations passed, including 17 live Gemini classifications and three deterministic decisions.
 - [Sandbox integration](docs/phase98.md) verified scheduling, address correction and return to origin through the evaluator on separate disposable records. **Live prepaid conversion and STOP synchronization remain unverified.** External TMS notification suppression is unconfirmed. Application outreach is simulated, with no real WhatsApp delivery.
@@ -104,6 +104,8 @@ npm.cmd test
 The backend suite uses temporary databases and mocks. Frontend tests exercise formatting, time zone and pagination utilities. No live evaluation is required.
 
 ## AI usage log
+
+Google Antigravity assisted with the initial project. OpenAI Codex assisted with implementation, regression checks, deployment and documentation. Gemini classified protected synthetic inputs in controlled evaluations. The hosted demonstration uses deterministic rules.
 
 Initial scaffolding and agent helpers were extended with conversation persistence, evaluator integration, the operations service, UI and automated tests.
 

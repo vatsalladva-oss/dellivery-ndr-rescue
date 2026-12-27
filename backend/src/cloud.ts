@@ -1,3 +1,7 @@
+import {reviewerPool,officialTransport,windowEnd} from './assignment';
+import {ConversationService} from './conversationService';
+import {TmsRateLimiter} from './tms/rateLimiter';
+import {sandboxOrigin} from './tms/origin';
 import express from 'express';
 import path from 'node:path';
 import {createApp} from './app';
@@ -32,8 +36,16 @@ export async function cloud(env:NodeJS.ProcessEnv) {
     demo.agent.store.recoverInterrupted();
     expireMessageText(db,c.MESSAGE_RETENTION_DAYS);
 
-    const api=createApp({db,logger:createLogger('error'),evaluatorClosed:true,
-      evalRpm:c.EVAL_REQUESTS_PER_MINUTE,ops:{...demo,demo:true,password:c.OPS_PASSWORD}});
+    const logger=createLogger('error');
+    const reviewer=env.REVIEWER_DEMO==='true'?await reviewerPool():undefined;
+    const conversations=env.EVAL_ENABLED==='true' && Date.now()<windowEnd?new ConversationService(db,{
+      baseUrl:sandboxOrigin,fetchImpl:officialTransport,logger,encryptionKey:c.EVAL_ENCRYPTION_KEY,
+      ttlMinutes:c.EVAL_TTL_MINUTES,timeoutMs:c.TMS_TIMEOUT_MS,maxRetries:c.TMS_MAX_RETRIES,
+      retryBaseMs:c.TMS_RETRY_BASE_MS,rateLimiter:new TmsRateLimiter({maxRequestsPerMinute:Math.min(25,c.TMS_RATE_LIMIT_PER_MINUTE)})
+    }):undefined;
+    conversations?.recoverInterrupted();
+    const api=createApp({db,logger,reviewer,conversations,evalOnlyUntil:windowEnd,evaluatorClosed:!conversations,
+      evalRpm:c.EVAL_REQUESTS_PER_MINUTE,ops:{...demo,demo:true,reviewerAvailable:reviewer?true:undefined,password:c.OPS_PASSWORD}});
     const app=express();
     app.disable('x-powered-by');
     app.use((req,res,next)=>{

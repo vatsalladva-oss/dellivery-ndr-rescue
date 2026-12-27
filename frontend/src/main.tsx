@@ -18,15 +18,16 @@ const pages=[
 ] as const
 function Logo(){return <div className="logo"><span><Boxes/></span><div>Dellivery<small>NDR Rescue</small></div></div>}
 function Login({enter}:{enter:(s:Session)=>void}){
-  const mode=useData<{demo:boolean;passwordRequired?:boolean}>('ops/mode')
+  const mode=useData<{demo:boolean;reviewerAvailable?:boolean;passwordRequired?:boolean}>('ops/mode')
   const [error,set]=useState(''),[busy,wait]=useState(false)
-  async function login(password:string){
+  async function login(password:string,reviewer=false){
     wait(true)
-    try{enter(await api<Session>('ops/login',{password}))}catch(e){set((e as Error).message)}finally{wait(false)}
+    try{enter({...await api<Session>(reviewer?'review/ops/login':'ops/login',{password}),reviewer})}catch(e){set((e as Error).message)}finally{wait(false)}
   }
   useEffect(()=>{if(mode.data?.demo&&!mode.data.passwordRequired)void login('')},[mode.data])
   return <main className="login"><form className="card" onSubmit={e=>{e.preventDefault();void login(String(new FormData(e.currentTarget).get('password')||''))}}>
     <Logo/><h1>Operations sign in</h1>
+    {mode.data?.reviewerAvailable&&<><button type="button" className="primary" disabled={busy} onClick={()=>void login('',true)}>Try reviewer demo</button><p>Private 15-minute sandbox · Synthetic data only</p></>}
     {mode.data?<>{mode.data.demo&&!mode.data.passwordRequired?<p>Mock demo · No live writes</p>:<label>Operations password<input name="password" type="password" required autoComplete="current-password"/></label>}
     <button className="primary" disabled={busy}>{mode.data.demo&&!mode.data.passwordRequired?'Open demo':'Sign in'}<ArrowRight/></button></>:<State error={mode.error}/>}
     {error&&<p role="alert">{error}</p>}</form></main>
@@ -48,11 +49,11 @@ function App(){
       {(i===0||i===4)&&<small>{i===0?'Workspace':'Management'}</small>}
       <NavLink onClick={()=>show(false)} title={label} to={'/'+slug}><Icon/><span>{label}</span></NavLink></div>)}</nav>
       <div className="operator"><b>OP</b><span>Operations desk<small>Operator</small></span>
-      {(!user.demo||user.passwordRequired)&&<button title="Sign out" onClick={()=>void api('ops/logout',{}).finally(()=>enter())}><LogOut/></button>}</div>
+      {(!user.demo||user.passwordRequired||user.reviewer)&&<button title="Sign out" onClick={()=>void api('ops/logout',{}).finally(()=>enter())}><LogOut/></button>}</div>
     </aside>
     <section className="body"><header><button aria-label="Toggle navigation" onClick={()=>innerWidth<=850?show(!mobile):collapse(!mini)}><PanelLeft/></button>
     <span className="crumb">Workspace <ChevronRight size={14}/></span><strong>{current?.[1]}</strong>
-    <div className={'mode '+(user.demo?'demo':'live')}>{user.demo?<FlaskConical/>:<ShieldCheck/>}{user.demo?'Mock demo':'Live TMS'}</div>
+    <div className={'mode '+(user.demo?'demo':'live')}>{user.demo?<FlaskConical/>:<ShieldCheck/>}{user.reviewer?'Reviewer demo':user.demo?'Mock demo':'Live TMS'}</div>
     <button title="Refresh data" onClick={refresh}><RefreshCw/></button></header>
     <main><Routes>{pages.map(([slug,,,component])=><Route key={slug} path={'/'+slug} element={component}/>)}<Route path="*" element={<Navigate replace to="/dashboard"/>}/></Routes></main></section>
     {toast&&<div className="toast" role="status" onClick={()=>notify('')}>{toast}</div>}

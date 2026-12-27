@@ -17,6 +17,8 @@ export interface AppDependencies {
   evalRpm?:number;
   ops?: OpsOptions;
   evaluatorClosed?: boolean;
+  evalOnlyUntil?: number;
+  reviewer?: express.RequestHandler;
   conversations?: ConversationService;
   ingestionService?: NdrIngestionService;
   rateLimiter?: TmsRateLimiter;
@@ -28,7 +30,7 @@ export function createApp({
   logger,
   ingestionService,
   ops,
-  evaluatorClosed,
+  evaluatorClosed, evalOnlyUntil, reviewer,
   conversations,
   rateLimiter,
   ingestionAdminKey,
@@ -53,13 +55,15 @@ export function createApp({
 
   app.use('/health', createHealthRouter(db));
 
+  if (reviewer) app.use('/api/review',reviewer);
   if (ops) app.use('/api',operations({...ops,polling:ingestionService}));
   if (evaluatorClosed) {
     const closed = async () => { throw new HttpError(503,'EVALUATOR_CLOSED','Evaluation window closed'); };
     app.use('/api/eval',conversationRouter({start:closed,message:closed}));
   } else if (conversations) {
+    if(evalOnlyUntil!==undefined)app.use('/api/eval',(_req,_res,next)=>next(Date.now()<evalOnlyUntil?undefined:new HttpError(503,'EVALUATOR_CLOSED','Evaluation window closed')));
     app.use('/api/eval',conversationRouter(conversations));
-    app.use('/api/chat',conversationRouter(conversations,true));
+    if(evalOnlyUntil===undefined)app.use('/api/chat',conversationRouter(conversations,true));
   }
 
   if (ingestionService && rateLimiter) {

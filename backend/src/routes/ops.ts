@@ -17,6 +17,8 @@ export interface OpsOptions {
   writer:WriteBackService;
   password?:string;
   demo?:boolean;
+  reviewerAvailable?:boolean;
+  onDemoLogin?:(token:string)=>void;
 }
 const id=z.coerce.number().int().positive().safe();
 const uuid=z.string().uuid();
@@ -29,7 +31,7 @@ const policy=z.object({
 }).strict();
 const conflict=()=>new HttpError(409,'UNAVAILABLE','Action unavailable in the current state');
 const unauthorized=()=>new HttpError(401,'SIGN_IN','Sign in to the operations console');
-export function operations({agent,writer,password,demo=false,polling}:OpsOptions) {
+export function operations({agent,writer,password,demo=false,polling,reviewerAvailable,onDemoLogin}:OpsOptions) {
   const router=Router();
   const store=agent.store;
   const {db,tenant}=store;
@@ -67,7 +69,7 @@ export function operations({agent,writer,password,demo=false,polling}:OpsOptions
     .run(tenant,s.id,s.awb,event,store.clock().toISOString(),store.clock().toISOString());
   router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
   const protection=demo && password!==undefined ? {passwordRequired:true} : {};
-  router.get('/ops/mode',(_req,res)=>res.json({demo,...protection}));
+  router.get('/ops/mode',(_req,res)=>res.json({demo,...protection,reviewerAvailable}));
   let failures=0,until=0;
   router.post('/ops/login',route(req=>{
     const input=z.object({password:z.string().max(256)}).strict().parse(req.body);
@@ -79,6 +81,7 @@ export function operations({agent,writer,password,demo=false,polling}:OpsOptions
     const token=randomBytes(32).toString('hex');
     if(sessions.size>=256)throw new HttpError(429,'WAIT','Session capacity reached');
     sessions.set(digest(token).toString('hex'),Date.now()+8*3600000);
+    if(demo)onDemoLogin?.(token);
     return {token,demo,...protection};
   }));
   router.use('/ops',(req,_res,next)=>{session(req);next();});

@@ -7,11 +7,11 @@ export type List={items:Shipment[];total:number}
 export type Series={name:string;value:number;total?:number}[]
 export type Stats={total:number;replies:number;contacted:number;response:number|null;resolved:number;scheduled:number;addresses:number;prepaid:number;rto:number;escalated:number;optouts:number;median:number|null;cost:number|null;outcomes:Series;reasons:Series;languages:Series;brands:Series;trend:Series}
 export type Policy={brand:string;languages:string;reattempt:number;address:number;prepaid:number;reminder:number;sla:number;cost:number}
-export type Session={token:string;demo:boolean;passwordRequired?:boolean}
+export type Session={token:string;demo:boolean;reviewer?:boolean;passwordRequired?:boolean}
 export let session:Session|undefined
 export function setSession(value?:Session){session=value}
 export async function api<T>(path:string,data?:unknown,method=data===undefined?'GET':'POST'):Promise<T>{
-  const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',...(session?{'X-Ops-Session':session.token}:{})},body:JSON.stringify(data)})
+  const r=await fetch((session?.reviewer?'/api/review/':'/api/')+path,{method,headers:{'Content-Type':'application/json',...(session?{'X-Ops-Session':session.token}:{})},body:JSON.stringify(data)})
   const result=await r.json().catch(()=>null)
   if(r.status===401&&session)window.dispatchEvent(new Event('expired'))
   if(!r.ok||!result)throw new Error(result?.error?.message||'Unable to reach the operations API')
